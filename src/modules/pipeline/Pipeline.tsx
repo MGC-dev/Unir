@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { leadsApi, useQuery } from '../../api'
+import { leadsApi, live, useQuery } from '../../api'
 import type { Lead, StageId } from '../../api/types'
 import { useUi } from '../../app/UiContext'
 import { HeaderActions } from '../../shared/HeaderActions'
@@ -50,7 +50,8 @@ export default function Pipeline() {
     else if (to === 'contract' && !l.doc) openModal((l.serviceIds ?? []).length ? { type: 'send-docs', id: l.id } : { type: 'pick-services', id: l.id, next: 'send-docs' }) // services, then documents; the card moves once they are sent
     else if (to === 'payment' && l.doc?.status === 'signed') openModal({ type: 'request-payment', id: l.id }) // confirm the services and the total first
     else if ((to === 'signed' || to === 'payment') && l.doc?.status !== 'signed') {
-      if (!l.doc) await leadsApi.sendContract(l.id)
+      if (!l.doc && live) openModal((l.serviceIds ?? []).length ? { type: 'send-docs', id: l.id } : { type: 'pick-services', id: l.id, next: 'send-docs' }) // the real documents, never a sample letter
+      else if (!l.doc) await leadsApi.sendContract(l.id)
       else await leadsApi.sendForSignature(l.id)
     } else await leadsApi.setStage(l.id, to)
   }

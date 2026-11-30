@@ -80,6 +80,6 @@ Supabase adds the signed-in person's token, and each function checks it and thei
 
 - **Texts:** no texting provider yet (RingCentral or Twilio). Texts are recorded as *held* with the reason.
 - **Automatic campaigns** ("when a ticket moves to Signed") need a trigger or a database webhook that calls a sender.
-- **E-signature and payments:** `engagement_packets.provider_ref` is ready for the signature provider; Stripe will be a webhook function.
+- **Payments:** Stripe (each firm connects its own account) will be a webhook function. E-signature is built in: see the `sign` function.
 - **Very large sends:** `send-campaign` handles up to 2,000 people per request; bigger audiences need a queue.
 - **The portal still uses its mock data** (`src/api/index.ts`). Next step: replace each function there with a Supabase query or function call; the shapes stay the same.

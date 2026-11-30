@@ -1395,3 +1395,46 @@ body { overflow-x: clip; }
   .portal .domain__row > :nth-child(3) { grid-column: 2 / -1; grid-row: 2; }
   .portal .domain__row > :nth-child(4) { display: none; }
 }
+.portal .lead__doc--contract { align-items: flex-start; }
+.portal .lead__doc .lead__doc-actions { margin-top: 8px; }
+
+/* Signing page (public, from the "Review and sign" email). --brand is the firm's email colour. */
+.signp { --brand: #0f2347; min-height: 100vh; padding: 32px 16px 48px; background: #f3f4f6; color: #1f2937; font-family: inherit; }
+.signp__card { max-width: 760px; margin: 0 auto; background: #fff; border-radius: 14px; border-top: 6px solid var(--brand); padding: 28px 32px 24px; box-shadow: 0 1px 2px rgba(15,35,71,.06), 0 8px 24px rgba(15,35,71,.06); }
+.signp__head { margin-bottom: 22px; }
+.signp__logo { display: block; height: 44px; max-width: 240px; width: auto; }
+.signp__firm { font-size: 18px; font-weight: 700; color: var(--brand); letter-spacing: -0.01em; }
+.signp__title { margin: 0 0 8px; font-size: 22px; line-height: 1.25; font-weight: 700; color: #0f2347; letter-spacing: -0.01em; }
+.signp__h2 { margin: 0; font-size: 15px; font-weight: 700; color: #0f2347; }
+.signp__muted { margin: 0; font-size: 14px; line-height: 22px; color: #4b5563; }
+.signp__small { font-size: 13px; line-height: 20px; }
+.signp__section { margin-top: 26px; padding-top: 22px; border-top: 1px solid #e5e7eb; display: grid; gap: 10px; }
+.signp__row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.signp__link, .signp__linkbtn { font-size: 13px; color: var(--brand); text-decoration: underline; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.signp__pdf { width: 100%; height: min(72vh, 820px); border: 1px solid #e5e7eb; border-radius: 10px; background: #f9fafb; }
+.signp__doc { border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; }
+.signp__docname { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; background: #f9fafb; border: 0; font: inherit; font-size: 14px; font-weight: 600; color: #0f2347; text-align: left; cursor: pointer; }
+.signp__details { margin: 0; padding: 4px 14px 10px; display: grid; }
+.signp__details div { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid #f1f2f4; font-size: 14px; }
+.signp__details div:first-child { border-top: 0; }
+.signp__details dt { color: #6b7280; }
+.signp__details dd { margin: 0; color: #111827; overflow-wrap: anywhere; }
+.signp__label { font-size: 13px; font-weight: 600; color: #374151; }
+.signp__input { height: 44px; padding: 0 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; font-size: 16px; color: #111827; }
+.signp__input:focus { outline: 2px solid var(--brand); outline-offset: 1px; border-color: transparent; }
+.signp__preview { margin: 2px 0 0; padding: 6px 4px 8px; border-bottom: 1.5px solid #111827; max-width: 360px; font-family: 'Brush Script MT', 'Segoe Script', 'Snell Roundhand', cursive; font-size: 30px; line-height: 1.1; color: #111827; overflow-wrap: anywhere; }
+.signp__check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 21px; color: #374151; cursor: pointer; }
+.signp__check input { margin-top: 3px; width: 18px; height: 18px; flex: none; accent-color: var(--brand); }
+.signp__btn { justify-self: start; display: inline-flex; align-items: center; height: 44px; padding: 0 24px; border: 0; border-radius: 8px; background: var(--brand); color: #fff; font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.signp__btn:disabled { opacity: .6; cursor: default; }
+.signp__error { margin: 0; font-size: 14px; color: #b42318; }
+.signp__done { display: grid; gap: 10px; justify-items: start; }
+.signp__tick { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #e7f6ec; color: #1a7f37; font-size: 22px; font-weight: 700; }
+.signp__foot { margin-top: 28px; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 12px; line-height: 18px; color: #6b7280; white-space: pre-line; }
+@media (max-width: 600px) {
+  .signp { padding: 16px 12px 32px; }
+  .signp__card { padding: 22px 18px 18px; }
+  .signp__pdf { height: 60vh; }
+  .signp__details div { grid-template-columns: 1fr; gap: 2px; }
+  .signp__btn { justify-self: stretch; justify-content: center; }
+}

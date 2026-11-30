@@ -205,7 +205,7 @@ export function sendContract(l: Lead, fromStage = false, items?: SentItem[]) {
   l.doc = { status: 'sent', sent: Date.now(), items: packet }
   const ch = [canEmail() ? 'email' : null, canText() ? 'text link' : null].filter(Boolean).join(' and ') || 'link, held until sending is set up in Settings'
   const names = packet.map(i => i.name)
-  log(l, { type: 'doc', cls: 'auto', title: packet.length > 1 ? `${packet.length} documents sent for signature` : `${names[0]} sent for signature`, text: `${packet.length > 1 ? names.join(', ') + '. ' : ''}${live ? 'Recorded. E-signature isn’t connected yet, so send the documents yourself for now.' : `Sent by ${ch}.`}` })
+  log(l, { type: 'doc', cls: 'auto', title: packet.length > 1 ? `${packet.length} documents sent for signature` : `${names[0]} sent for signature`, text: `${packet.length > 1 ? names.join(', ') + '. ' : ''}${live ? `Signing link emailed to ${l.email}.` : `Sent by ${ch}.`}` })
   if (!fromStage) { l.stage = 'contract'; log(l, { type: 'stage', title: 'Moved to Contract Sent', text: 'Next step booked: waiting for signature.' }); rebookNextStep(l); fire(stageTrigger('contract'), l) }
   toast(packet.length > 1 ? `${packet.length} documents sent to ${first(l.name)}` : `${names[0]} sent to ${first(l.name)}`, 'Lead moved to Contract Sent')
 }

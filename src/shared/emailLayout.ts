@@ -23,10 +23,12 @@ const paragraphs = (s: string, style: string) =>
 /**
  * The email as HTML (designed) and plain text (for email programs that prefer it).
  * `marketing`: campaigns and surveys get a line saying how to stop receiving them; with `unsubscribeUrl` it is a link.
+ * `action`: a button under the message, such as "Review and sign".
  */
-export function renderEmail(brand: EmailBrand, body: string, opts: { marketing?: boolean; unsubscribeUrl?: string } = {}): { html: string; text: string } {
+export function renderEmail(brand: EmailBrand, body: string, opts: { marketing?: boolean; unsubscribeUrl?: string; action?: { label: string; url: string } } = {}): { html: string; text: string } {
   const color = brand.color && /^#[0-9a-f]{6}$/i.test(brand.color) ? brand.color : DEFAULT_COLOR
   const logo = brand.logoUrl && /^https:\/\//.test(brand.logoUrl) ? brand.logoUrl : ''
+  const action = opts.action && /^https?:\/\//.test(opts.action.url) ? opts.action : null
   const link = opts.unsubscribeUrl && /^https?:\/\//.test(opts.unsubscribeUrl) ? opts.unsubscribeUrl : ''
   const stop = !opts.marketing ? '' : link ? 'Don’t want these emails?' : 'To stop receiving these emails, reply with “unsubscribe”.'
   const p = 'margin:0 0 16px;font-size:15px;line-height:24px;color:#1f2937;'
@@ -44,6 +46,7 @@ export function renderEmail(brand: EmailBrand, body: string, opts: { marketing?:
     <tr><td style="height:6px;line-height:6px;font-size:0;background:${color};">&nbsp;</td></tr>
     <tr><td style="padding:28px 32px 12px;">${header}</td></tr>
     <tr><td style="padding:12px 32px 4px;">${paragraphs(body, p)}</td></tr>
+    ${action ? `<tr><td style="padding:4px 32px 24px;"><a href="${esc(action.url)}" style="display:inline-block;background:${color};color:#ffffff;font-size:15px;font-weight:700;line-height:20px;text-decoration:none;padding:12px 22px;border-radius:8px;">${esc(action.label)}</a></td></tr>` : ''}
     ${brand.signature?.trim() ? `<tr><td style="padding:0 32px 12px;">${paragraphs(brand.signature, p.replace('#1f2937', '#374151'))}</td></tr>` : ''}
     <tr><td style="padding:0 32px 28px;"><div style="height:1px;background:#e5e7eb;"></div></td></tr>
   </table>
@@ -56,6 +59,6 @@ export function renderEmail(brand: EmailBrand, body: string, opts: { marketing?:
 </td></tr></table>
 </body></html>`
 
-  const text = [body.trim(), brand.signature?.trim(), '—', brand.footer?.trim() || brand.firmName, link ? `${stop} Unsubscribe: ${link}` : stop].filter(Boolean).join('\n\n')
+  const text = [body.trim(), action ? `${action.label}: ${action.url}` : '', brand.signature?.trim(), '—', brand.footer?.trim() || brand.firmName, link ? `${stop} Unsubscribe: ${link}` : stop].filter(Boolean).join('\n\n')
   return { html, text }
 }

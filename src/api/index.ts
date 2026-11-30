@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { config as seedConfig, enquiryPool, team as seedTeam } from './mockData'
 import * as srv from './mockServer'
 import { store, live } from './mockServer'
-import { addDomain, botRuns, googleCalendarEvents, googleCalendarStatus, googleConnect, googleDisconnect, type GoogleCalendarEvent, type GoogleCalendarState, checkDomain, inviteMember, isAdmin, liveChat, reload as reloadLive, remote, runAgent, uploadLogo } from './remote'
+import { addDomain, botRuns, googleCalendarEvents, googleCalendarStatus, googleConnect, googleDisconnect, type GoogleCalendarEvent, type GoogleCalendarState, checkDomain, inviteMember, sendSigningLink, signedCopyUrl, isAdmin, liveChat, reload as reloadLive, remote, runAgent, uploadLogo } from './remote'
 
 export { live }
 import { toast } from '../shared/toast' // mock-only: a real backend would not toast, the UI would
@@ -17,6 +17,15 @@ import { BOT_ACTIONS, BOT_TOOLS } from './types'
 const clone = <T,>(v: T): T => structuredClone(v)
 const reply = <T,>(v: T): Promise<T> => Promise.resolve(clone(v))
 const done = () => { store.commit(); return Promise.resolve() }
+
+/** Live: emails the client the signing link and says how it went. */
+async function emailSigningLink(id: string) {
+  try {
+    const r = await sendSigningLink(id)
+    if (r.status === 'sent') toast('Signing link emailed', `To ${r.to}. The ticket moves to Signed when they sign.`)
+    else toast('Signing link not sent yet', r.reason ?? 'Set up your email domain in Settings, then send it again from the ticket')
+  } catch (e) { toast('Couldn’t email the signing link', e instanceof Error ? e.message : undefined) }
+}
 
 export const configApi = {
   get: (): Promise<PortalConfig> => reply(seedConfig),
@@ -33,11 +42,19 @@ export const leadsApi = {
   logCall(id: string) { srv.logCall(srv.findLead(id)); return done() },
   sendContract(id: string) { srv.sendContract(srv.findLead(id)); return done() },
   /** Sends a packet of library documents (with their inputs filled from the ticket) and moves the lead to Contract Sent. */
-  sendDocuments(id: string, items: SentItem[]) { srv.sendContract(srv.findLead(id), false, items); return done() },
+  async sendDocuments(id: string, items: SentItem[]) {
+    const l = srv.findLead(id)
+    if (live && !l.email) { toast(`${l.name} has no email address`, 'Add one to the ticket, then send the documents'); return }
+    srv.sendContract(l, false, items)
+    await done()
+    if (live) await emailSigningLink(id)
+  },
   /** The services the client is taking (from the catalog); sets the ticket's estimated fee. */
   setServices(id: string, ids: string[]) { srv.setServices(srv.findLead(id), ids); return done() },
   /** Sends the already-approved documents for signature. No modal; the stage changes when the e-signature API reports back. */
-  sendForSignature(id: string) { srv.requestSignature(srv.findLead(id)); return done() },
+  sendForSignature(id: string) { if (live) return emailSigningLink(id); srv.requestSignature(srv.findLead(id)); return done() },
+  /** Live: a link to the signed PDF, valid for a few minutes. */
+  signedCopyUrl: (path: string) => signedCopyUrl(path),
   sign(id: string, by: string) { srv.signContract(srv.findLead(id), by); return done() },
   markLost(id: string, reason: string) { srv.markLost(srv.findLead(id), reason); return done() },
   sendText(id: string, body: string) { srv.sendText(srv.findLead(id), body); return done() },

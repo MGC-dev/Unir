@@ -31,6 +31,7 @@ import Settings from './modules/settings/Settings'
 const Landing = lazy(() => import('./modules/landing/Landing'))
 const SignIn = lazy(() => import('./modules/auth/SignIn'))
 const Unsubscribe = lazy(() => import('./modules/auth/Unsubscribe'))
+const SignDocuments = lazy(() => import('./modules/auth/SignDocuments'))
 
 /**
  * Old addresses from before /home, /dashboard and /auth: /welcome, /sign-in?…, and portal pages at the root such as
@@ -62,6 +63,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="auth" element={<Navigate to={AUTH['sign-in']} replace />} />
         <Route path="auth/:page" element={page(<SignIn />)} />
         <Route path="unsubscribe" element={page(<Unsubscribe />)} />
+        <Route path="sign/:token" element={page(<SignDocuments />)} />
         <Route path="dashboard" element={<RequireAuth><AppShell /></RequireAuth>}>
           <Route index element={<Dashboard />} />
           <Route path="pipeline" element={<Pipeline />} />

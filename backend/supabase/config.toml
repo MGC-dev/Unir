@@ -31,3 +31,6 @@ verify_jwt = false
 # Email programs call this from their Unsubscribe button, with the lead's token instead of a login.
 [functions.unsubscribe]
 verify_jwt = false
+
+[functions.sign]
+verify_jwt = false

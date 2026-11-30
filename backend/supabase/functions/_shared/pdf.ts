@@ -7,7 +7,7 @@ const MARGIN = 56
 const SIZE = 11, LEAD = 16, HEAD = 13
 
 /** Characters the standard fonts can't draw, swapped for ones they can. Anything else they lack is left out. */
-function safe(s: string, font: PDFFont): string {
+export function safe(s: string, font: PDFFont): string {
   const t = s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...')
     .replace(/[\u2022\u25CF\u25AA]/g, '-').replace(/\u00A0/g, ' ').replace(/\t/g, '  ')
   let out = ''
@@ -16,7 +16,7 @@ function safe(s: string, font: PDFFont): string {
 }
 
 /** Splits one line into pieces that fit the page width. */
-function wrap(line: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(line: string, font: PDFFont, size: number, width: number): string[] {
   const words = line.split(' '), lines: string[] = []
   let cur = ''
   for (const w of words) {

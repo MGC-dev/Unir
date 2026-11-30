@@ -11,6 +11,7 @@ import { initials, money, when } from '../../shared/format'
 import { leadsApi, servicesApi, useQuery, type LeadPatch } from '../../api'
 import { priceLabel } from '../services/pricing'
 import { SOURCES, feeKnown } from './selectors'
+import { ContractCard } from './ContractCard'
 
 /**
  * Lead profile (opened from the Leads module): who the lead is and what they asked for.
@@ -83,14 +84,7 @@ export function LeadProfile({ lead: l, startEditing = false }: { lead: Lead; sta
           {l.doc && (
             <section className="lead__section">
               <h3 className="lead__label">Documents</h3>
-              <div className="lead__doc">
-                <span className="lead__next-icon"><Icon name="doc" /></span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <b>{l.doc.items?.map(i => i.name).join(', ') || 'Engagement letter'}</b>
-                  <p>Sent {when(l.doc.sent)}{l.doc.signed ? `, signed ${when(l.doc.signed)}` : ''}</p>
-                </div>
-                {l.doc.status === 'signed' ? <Tag tone="green" icon="check">Signed</Tag> : <Tag tone="orange">Awaiting signature</Tag>}
-              </div>
+              <ContractCard lead={l} title={l.doc.items?.map(i => i.name).join(', ') || 'Engagement letter'} />
             </section>
           )}
 

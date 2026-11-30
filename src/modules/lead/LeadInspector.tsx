@@ -8,6 +8,7 @@ import { StageTag, Tag, usePhone } from '../../shared/ui'
 import { initials, money, when } from '../../shared/format'
 import { ACT_ICON, SOURCES, STAGES, STAGE, feeKnown, nextStep } from './selectors'
 import { priceLabel } from '../services/pricing'
+import { ContractCard } from './ContractCard'
 
 /** Side panel (bottom sheet on phones) with everything about one lead: actions, details and timeline. */
 /** Name of what was sent: the document's name, or "Name + n more" for a packet. */
@@ -113,14 +114,7 @@ export function LeadInspector({ lead: l }: { lead: Lead }) {
             )}
 
           {l.doc && (
-            <div className="lead__doc">
-              <span className="lead__next-icon"><Icon name="doc" /></span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <b>{docTitle(l)}</b>
-                <p>Sent {when(l.doc.sent)}{l.doc.signed ? `, signed ${when(l.doc.signed)}` : ''}</p>
-              </div>
-              {l.doc.status === 'signed' ? <Tag tone="green" icon="check">Signed</Tag> : <Tag tone="orange">Awaiting signature</Tag>}
-            </div>
+            <ContractCard lead={l} title={docTitle(l)} />
           )}
 
           <section className="lead__section">

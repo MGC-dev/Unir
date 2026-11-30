@@ -107,7 +107,8 @@ async function fetchAll(): Promise<Tables> {
         optedOut: r.opted_out || undefined, notes: r.notes || undefined,
         serviceIds: svcBy[r.id]?.map(x => x.service_id),
         activities: (actsBy[r.id] ?? []).map((a): Activity => ({ id: a.id, t: ms(a.at)!, type: a.type, cls: a.cls, title: a.title, text: a.text ?? undefined, quote: a.quote ?? undefined })),
-        doc: p ? { id: p.id, status: p.status === 'signed' ? 'signed' : 'sent', sent: ms(p.sent_at)!, signed: ms(p.signed_at), by: p.signed_by ?? undefined, items: p.items ?? [] } : null,
+        doc: p ? { id: p.id, status: p.status === 'signed' ? 'signed' : 'sent', sent: ms(p.sent_at)!, signed: ms(p.signed_at), by: p.signed_by ?? undefined, items: p.items ?? [],
+          viewed: ms(p.viewed_at), sentTo: p.sent_to ?? undefined, signedFile: p.signed_file_path ?? undefined } : null,
       }
     }),
     tasks: tasks.map((r): Task => ({
@@ -373,6 +374,23 @@ export async function uploadLogo(file: File): Promise<string> {
 }
 
 /** Invites someone to the firm (admins only, checked again on the server). */
+/** Emails the client the link to sign their documents (again: older links stop working). */
+export async function sendSigningLink(leadId: string) {
+  await flush()
+  const l = store.get().leads.find(x => x.id === leadId)
+  if (!l?.doc?.id) throw new Error('Send the documents first')
+  const r = await invoke<{ status: 'sent' | 'held'; reason?: string; to: string }>('sign', { action: 'send', packet_id: l.doc.id })
+  await reload()
+  return r
+}
+
+/** A short-lived link to the signed PDF. */
+export async function signedCopyUrl(path: string) {
+  const { data, error } = await sb().storage.from('documents').createSignedUrl(path, 300)
+  if (error || !data) throw new Error(error?.message ?? 'The signed copy isn’t available')
+  return data.signedUrl
+}
+
 export async function inviteMember(email: string, name: string, role: 'admin' | 'member') {
   const r = await invoke<{ invited: boolean }>('invite-member', { email, full_name: name, role })
   await reload()

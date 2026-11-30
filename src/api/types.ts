@@ -28,6 +28,12 @@ export interface EngagementDoc {
   signed?: number
   by?: string
   items?: SentItem[]
+  /** Live: when the client first opened the signing link. */
+  viewed?: number
+  /** Live: where the signing link was emailed. */
+  sentTo?: string
+  /** Live: the signed PDF in storage, once signed through the signing page. */
+  signedFile?: string
 }
 
 /** Where a document input gets its value. 'manual' is typed in when the document is sent. */
