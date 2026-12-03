@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { IconCheck, IconChevronRight, IconEdit, IconLayoutSidebar, IconSearch, IconTrash, IconX } from '@tabler/icons-react'
-import { chatApi, useQuery } from '../../api'
+import { chatApi, live, useQuery } from '../../api'
 import { BOT_TOOLS, type ChatConversation, type ChatMessage } from '../../api/types'
 import { timeOf } from '../../shared/format'
 import { usePhone } from '../../shared/useMedia'
@@ -15,9 +15,8 @@ import { ThinkingPromptInput, type ThinkingStatus, type ThinkingStep, type Think
 const SUGGESTIONS = [
   'What needs my attention today?',
   'Summarise the pipeline',
-  'Move Tom Alvarez to Consultation',
-  'Book a call with Rachel Greene tomorrow',
-  'Create a lead for Priya Shah',
+  'Which tasks are overdue?',
+  'How are my campaigns doing?',
   'Which contracts are waiting for a signature?',
 ]
 
@@ -114,7 +113,7 @@ type Live = {
   replyId?: string
 }
 
-/** Ask the UNIR assistant about the portal, or tell it to do something in it. Changes ask for approval first. */
+/** Ask the UNIR assistant about the portal. It only reads: changes are made on the page itself or by an agent. */
 export default function Chat() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -183,7 +182,7 @@ export default function Chat() {
     const msg = value.trim()
     if (!msg || conv?.pending) return
     let cid = conv?.id
-    if (!cid) { const c = await chatApi.create(null); cid = c.id; navigate(`/chat/${cid}`, { replace: true }) }
+    if (!cid) { const c = await chatApi.create(null); cid = c.id; navigate(`/dashboard/chat/${cid}`, { replace: true }) }
     const thinking = options?.think ?? think
     setLive({ convId: cid, at: Date.now(), think: thinking, phase: thinking ? 'thinking' : 'answering', steps: thinking ? [{ id: 'read', text: 'Reading your question…', status: 'active' }] : [], shown: '', elapsed: 0 })
     await chatApi.send(cid, msg)
@@ -192,9 +191,9 @@ export default function Chat() {
     window.clearInterval(stream.current)
     setLive(l => l && { ...l, phase: 'done', shown: reply?.text ?? l.shown })
   }
-  const newChat = () => { navigate('/chat'); setList(false) }
-  const open = (cid: string) => { navigate(`/chat/${cid}`); setList(false) }
-  const remove = async (cid: string) => { await chatApi.remove(cid); if (cid === id) navigate('/chat') }
+  const newChat = () => { navigate('/dashboard/chat'); setList(false) }
+  const open = (cid: string) => { navigate(`/dashboard/chat/${cid}`); setList(false) }
+  const remove = async (cid: string) => { await chatApi.remove(cid); if (cid === id) navigate('/dashboard/chat') }
 
   // What the conversation view shows for the latest turn.
   const isLive = !!live && !!conv && live.convId === conv.id && (!live.replyId || live.replyId === reply?.id)
@@ -284,7 +283,7 @@ export default function Chat() {
             <div className="grid justify-items-center gap-2.5 text-center">
               <span className="rounded-full shadow-[0_10px_28px_rgba(31,79,216,0.32)]"><AiOrb size={60} className="block" /></span>
               <h2 className="mt-1 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-ios-label">How can I help you today?</h2>
-              <p className="text-[15px] text-ios-secondary">Ask about your portal, or tell me to do something in it. Changes wait for your approval.</p>
+              <p className="text-[15px] text-ios-secondary">Ask anything about your portal. I can read it, but not change it.</p>
             </div>
           )}
           {empty && (
@@ -312,7 +311,7 @@ export default function Chat() {
             history={conv && turns.slice(0, -1).map(t => <PastTurn key={t.user.id} turn={t} convId={conv.id} />)}
             answerFooter={conv && reply?.action ? <ActionCard convId={conv.id} m={reply} /> : undefined}
           />
-          <p className="mt-1.5 text-center text-[11.5px] text-ios-secondary">Answers come from this portal’s sample data. For anything online, use an agent.</p>
+          <p className="mt-1.5 text-center text-[11.5px] text-ios-secondary">{live ? 'Answers come from your firm’s data in the portal.' : 'Answers come from this portal’s sample data.'} For anything online, use an agent.</p>
         </div>
       </section>
     </div>

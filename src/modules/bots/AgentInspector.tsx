@@ -1,14 +1,32 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { IconTrash } from '@tabler/icons-react'
-import { botsApi, type BotInput } from '../../api'
-import { BOT_ACTIONS, BOT_MODELS, BOT_TOOLS, EXTERNAL_TOOLS, type Bot, type BotModel } from '../../api/types'
+import { botsApi, firmApi, live, useQuery, type BotInput } from '../../api'
+import { BOT_ACTIONS, BOT_MODELS, BOT_TOOLS, EXTERNAL_TOOLS, type Bot, type BotAction, type BotModel, type BotRun, type BotSchedule, type BotTool, type ExternalTool } from '../../api/types'
 import { when } from '../../shared/format'
 import { cn } from '@/lib/utils'
 import { BotAvatar } from './BotAvatar'
+import { InfoTip } from '../../shared/InfoTip'
 
-const toInput = (a: Bot): BotInput => ({ name: a.name, description: a.description, instructions: a.instructions, model: a.model, tools: [...a.tools], actions: [...a.actions], external: [...a.external], active: a.active })
+const localTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Johannesburg' } catch { return 'Africa/Johannesburg' } }
+const noSchedule = (): BotSchedule => ({ enabled: false, days: [1, 2, 3, 4, 5], time: '08:00', tz: localTz(), to: [], pdf: false })
+const toInput = (a: Bot): BotInput => ({
+  name: a.name, description: a.description, instructions: a.instructions, model: a.model, tools: [...a.tools], actions: [...a.actions], external: [...a.external], active: a.active,
+  schedule: a.schedule ? { ...a.schedule, days: [...a.schedule.days], to: [...a.schedule.to] } : noSchedule(),
+})
+/** Shown beside the permissions. */
+const TOKEN_TIP = 'The more you switch on, the more the agent reads and does on every message, so it uses more tokens. Switch on only what it needs.'
+const ALL_TOOLS = Object.keys(BOT_TOOLS) as BotTool[]
+const ALL_ACTIONS = Object.keys(BOT_ACTIONS) as BotAction[]
+const ALL_EXTERNAL = Object.keys(EXTERNAL_TOOLS) as ExternalTool[]
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** "Weekdays at 08:00", "Every day at 07:30", "Mon, Wed at 09:00". */
+const scheduleLabel = (s: BotSchedule) => {
+  const d = [...s.days].sort()
+  const days = d.length === 7 ? 'Every day' : d.join() === '1,2,3,4,5' ? 'Weekdays' : d.join() === '0,6' ? 'Weekends' : d.map(i => DAYS[i]).join(', ')
+  return `${days} at ${s.time}`
+}
+const EMAIL_NOTE: Record<BotRun['emailStatus'], string> = { none: 'Not emailed', sent: 'Emailed', held: 'Email held', failed: 'Email failed' }
 const same = (a: BotInput, b: BotInput) => JSON.stringify(a) === JSON.stringify(b)
-const flip = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v])
 
 /** An on/off switch for a list row. Position and fill both change, so the state never rests on colour alone. */
 function Switch({ on, onChange, labelledBy }: { on: boolean; onChange: () => void; labelledBy: string }) {
@@ -23,10 +41,10 @@ function Switch({ on, onChange, labelledBy }: { on: boolean; onChange: () => voi
 }
 
 /** A grouped list: a small heading, rounded white rows with hairline separators, and a footer that explains it. */
-function Group({ title, footer, children }: { title?: string; footer?: ReactNode; children: ReactNode }) {
+function Group({ title, tip, footer, children }: { title?: string; tip?: string; footer?: ReactNode; children: ReactNode }) {
   return (
     <section className="grid gap-1.5">
-      {title && <h3 className="px-4 text-[12px] font-medium uppercase tracking-[0.04em] text-ios-secondary">{title}</h3>}
+      {title && <h3 className="flex items-center gap-1 px-4 text-[12px] font-medium uppercase tracking-[0.04em] text-ios-secondary">{title}{tip && <InfoTip text={tip} label={`About ${title.toLowerCase()}`} />}</h3>}
       <div className="overflow-hidden rounded-xl bg-white [&>*+*]:border-t [&>*+*]:border-ios-separator">{children}</div>
       {footer && <p className="px-4 text-[12.5px] leading-[17px] text-ios-secondary">{footer}</p>}
     </section>
@@ -65,7 +83,7 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
  * Everything about one agent, beside its chat. Edits stay local until Save; Cancel puts them back.
  * Done closes the inspector when nothing has changed.
  */
-export function AgentInspector({ bot, isNew, onClose, onDeleted }: { bot: Bot; isNew?: boolean; onClose: () => void; onDeleted: () => void }) {
+export function AgentInspector({ bot, onClose, onDeleted }: { bot: Bot; onClose: () => void; onDeleted: () => void }) {
   const [draft, setDraft] = useState<BotInput>(() => toInput(bot))
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -74,14 +92,23 @@ export function AgentInspector({ bot, isNew, onClose, onDeleted }: { bot: Bot; i
   const saved = toInput(bot)
   const dirty = !same(draft, saved)
   const set = (patch: Partial<BotInput>) => { setDraft(d => ({ ...d, ...patch })); setError('') }
+  const setSchedule = (patch: Partial<BotSchedule>) => setDraft(d => ({ ...d, schedule: { ...d.schedule, ...patch } }))
+  const team = useQuery(() => firmApi.team()) ?? []
+  const runs = useQuery(() => botsApi.runs(bot.id), [bot.id]) ?? []
+  const [running, setRunning] = useState(false)
+  const runNow = async () => { setRunning(true); try { await botsApi.runNow(bot.id) } finally { setRunning(false) } }
+  const sched = draft.schedule
+  const inside = draft.tools.length > 0 || draft.actions.length > 0
+  const outside = draft.external.length > 0
 
   // Another agent opened in the same inspector: start from its saved settings.
   useEffect(() => { setDraft(toInput(bot)); setError(''); setConfirming(false) }, [bot.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (isNew) name.current?.select() }, [isNew, bot.id])
 
   const save = async () => {
     if (!draft.name.trim()) { setError('Give the agent a name.'); name.current?.focus(); return }
-    if (draft.active && !draft.instructions.trim()) { setError('Write its instructions before making it available in Chat.'); return }
+    if (sched.enabled && !draft.active) { setError('Switch the agent on too: only agents that are on run by themselves.'); return }
+    if (sched.enabled && !sched.days.length) { setError('Pick at least one day for it to run.'); return }
+    if (sched.enabled && !draft.instructions.trim()) { setError('Tell it its job in the chat first, so it knows what to report.'); return }
     setSaving(true)
     await botsApi.update(bot.id, { ...draft, name: draft.name.trim() })
     setSaving(false)
@@ -116,8 +143,8 @@ export function AgentInspector({ bot, isNew, onClose, onDeleted }: { bot: Bot; i
 
           {error && <p role="alert" className="rounded-xl bg-white px-4 py-3 text-[14px] text-ios-red">{error}</p>}
 
-          <Group footer={draft.active ? 'Anyone in the firm can chat with it.' : 'A draft. Switch it on and save to start chatting with it.'}>
-            <SwitchRow label="Available in Chat" on={draft.active} onChange={() => set({ active: !draft.active })} />
+          <Group footer={draft.active ? 'Anyone in the firm can chat with it.' : 'Switched off. Nobody can chat with it until you switch it on and save.'}>
+            <SwitchRow label="On" on={draft.active} onChange={() => set({ active: !draft.active })} />
           </Group>
 
           <Group title="Model" footer={BOT_MODELS[draft.model].hint + '.'}>
@@ -127,28 +154,72 @@ export function AgentInspector({ bot, isNew, onClose, onDeleted }: { bot: Bot; i
             </div>
           </Group>
 
-          <Group title="Can look at" footer="What it can read in the portal. Asked about anything else, it says it can’t see it.">
-            {Object.entries(BOT_TOOLS).map(([k, t]) => (
-              <SwitchRow key={k} label={t.label} hint={t.hint} on={draft.tools.includes(k as never)} onChange={() => set({ tools: flip(draft.tools, k as never) })} />
-            ))}
+          <Group title="Permissions" tip={TOKEN_TIP}
+            footer={inside || outside ? 'Changes in the portal wait for your approval in the chat before they happen.' : 'With both off it can only talk, using what you tell it in the chat.'}>
+            <SwitchRow label="Inside the portal" hint="Read and work with leads, tasks, documents, campaigns, messages and services"
+              on={inside} onChange={() => set(inside ? { tools: [], actions: [] } : { tools: ALL_TOOLS, actions: ALL_ACTIONS })} />
+            <SwitchRow label="Outside the portal" hint="Search the web, read pages, use a browser, email, calendar, files and APIs"
+              on={outside} onChange={() => set({ external: outside ? [] : ALL_EXTERNAL })} />
           </Group>
 
-          <Group title="Can do in the portal" footer="Every change waits for your approval in the chat before it happens.">
-            {Object.entries(BOT_ACTIONS).map(([k, t]) => (
-              <SwitchRow key={k} label={t.label} hint={t.hint} on={draft.actions.includes(k as never)} onChange={() => set({ actions: flip(draft.actions, k as never) })} />
-            ))}
-          </Group>
-
-          <Group title="Outside the portal" footer="The general assistant in Chat stays inside the portal. Use an agent for anything online.">
-            {Object.entries(EXTERNAL_TOOLS).map(([k, t]) => (
-              <SwitchRow key={k} label={t.label} hint={t.hint} on={draft.external.includes(k as never)} onChange={() => set({ external: flip(draft.external, k as never) })} />
-            ))}
-          </Group>
-
-          <Group title="Instructions" footer="Followed in every chat: its job, its tone and what it must never do.">
+          <Group title="Instructions" footer="What it learned from your chat. It updates itself when you tell it “from now on…”, or you can edit it here.">
             <textarea aria-label="Instructions" rows={7} value={draft.instructions} onChange={e => set({ instructions: e.target.value })}
-              placeholder="e.g. You help the intake team. Draft a warm first reply, suggest the next step, and never give legal advice."
+              placeholder="Nothing yet. Tell it its job in the chat, and it will appear here."
               className="block w-full resize-y bg-white px-4 py-3 text-[15px] leading-[22px] text-ios-label outline-none placeholder:text-ios-tertiary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ios-accent/[0.12]" />
+          </Group>
+
+          <Group title="Schedule" footer={sched.enabled
+            ? `${scheduleLabel(sched)}, ${sched.tz.replace(/_/g, ' ')} time. It follows its instructions, using only what it can look at, and emails the result${sched.pdf ? ' with a PDF' : ''}.${live ? '' : ' Schedules run in the live portal only.'}`
+            : 'Run it by itself, like a daily lead update, and email the result to your team. You can also just ask it in the chat.'}>
+            <SwitchRow label="Run automatically" on={sched.enabled} onChange={() => setSchedule({ enabled: !sched.enabled })} />
+            {sched.enabled && (
+              <>
+                <div className="grid gap-2 px-4 py-3">
+                  <span className="text-[13px] text-ios-secondary">Days</span>
+                  <div role="group" aria-label="Days" className="flex flex-wrap gap-1.5">
+                    {DAYS.map((d, i) => {
+                      const on = sched.days.includes(i)
+                      return <button key={d} type="button" aria-pressed={on} onClick={() => setSchedule({ days: on ? sched.days.filter(x => x !== i) : [...sched.days, i].sort() })}
+                        className={cn('h-8 min-w-[44px] rounded-full px-2.5 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ios-accent/50',
+                          on ? 'bg-ios-accent text-white' : 'bg-ios-field text-ios-secondary hover:text-ios-label')}>{d}</button>
+                    })}
+                  </div>
+                </div>
+                <label className="flex min-h-11 items-center gap-3 py-2 pr-3 pl-4">
+                  <span className="flex-1 text-[15px] text-ios-label">Time</span>
+                  <input type="time" value={sched.time} onChange={e => setSchedule({ time: e.target.value || '08:00' })}
+                    className="rounded-lg bg-ios-field px-2 py-1 text-[15px] text-ios-label outline-none focus-visible:ring-2 focus-visible:ring-ios-accent/50" />
+                </label>
+                <SwitchRow label="Attach as PDF" hint="The email also carries the report as a PDF" on={!!sched.pdf} onChange={() => setSchedule({ pdf: !sched.pdf })} />
+              </>
+            )}
+          </Group>
+
+          {sched.enabled && (
+            <Group title="Email the result to" footer={team.length ? 'Only people in your firm can be chosen. Emails come from your firm’s own address.' : 'Nobody in the team yet.'}>
+              {team.map(m => (
+                <SwitchRow key={m.name} label={m.name} hint={m.role} on={sched.to.includes(m.name)}
+                  onChange={() => setSchedule({ to: sched.to.includes(m.name) ? sched.to.filter(x => x !== m.name) : [...sched.to, m.name] })} />
+              ))}
+            </Group>
+          )}
+
+          <Group title="Runs" footer={dirty ? 'Save your changes first, then run it to see the result.' : bot.lastRunAt ? `Last ran ${when(bot.lastRunAt)}.` : 'It hasn’t run on its own yet.'}>
+            <button type="button" disabled={dirty || running || !draft.instructions.trim()} onClick={runNow}
+              className="flex min-h-11 w-full items-center justify-center text-[15px] font-medium text-ios-accent outline-none hover:bg-black/[0.03] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ios-accent/40 disabled:opacity-40">
+              {running ? 'Running… this takes a few seconds' : sched.to.length ? 'Run now and email it' : 'Run now'}
+            </button>
+            {runs.slice(0, 5).map(r => (
+              <details key={r.id} className="group px-4 py-2.5">
+                <summary className="flex cursor-pointer list-none items-center gap-2 text-[14px] text-ios-label outline-none [&::-webkit-details-marker]:hidden">
+                  <span className={cn('size-2 shrink-0 rounded-full', r.status === 'done' ? 'bg-ios-green' : 'bg-ios-red')} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">{when(r.at)} · {r.trigger === 'schedule' ? 'Scheduled' : 'Run now'}</span>
+                  <span className="shrink-0 text-[12.5px] text-ios-secondary">{r.status === 'failed' ? 'Failed' : EMAIL_NOTE[r.emailStatus]}{r.emailStatus === 'sent' ? ` to ${r.recipients.length}` : ''}</span>
+                </summary>
+                {r.error && <p className="mt-2 text-[13px] text-ios-red">{r.error}</p>}
+                {r.output && <p className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap rounded-lg bg-ios-field p-3 text-[13px] leading-[19px] text-ios-label">{r.output}</p>}
+              </details>
+            ))}
           </Group>
 
           <Group footer={`${bot.runs} ${bot.runs === 1 ? 'run' : 'runs'} · Updated ${when(bot.updatedAt)} by ${bot.updatedBy}`}>

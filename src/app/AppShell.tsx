@@ -14,6 +14,7 @@ import { UiProvider, useUi } from './UiContext'
 import { Layers } from './Layers'
 import { Tour } from '../modules/tour/Tour'
 import { InfoTip } from '../shared/InfoTip'
+import { useAuth } from './auth'
 
 const WIDTH = 248
 const RAIL = 60
@@ -32,7 +33,7 @@ const FINANCE_NAV_ICONS: Record<string, React.ReactNode> = {
 function useViewId() {
   const { pathname } = useLocation()
   // nested pages (e.g. /documents/abc) belong to their module
-  return VIEWS.find(v => !!matchPath({ path: v.path, end: v.path === '/' }, pathname))?.id ?? 'dashboard'
+  return VIEWS.find(v => !!matchPath({ path: v.path, end: v.path === '/dashboard' }, pathname))?.id ?? 'dashboard'
 }
 
 /** Sidebar link that is a real anchor (open-in-new-tab works) but navigates client-side. */
@@ -40,8 +41,10 @@ function NavItem({ to, label, icon, badge, onClick }: { to?: string; label: stri
   const href = useHref(to ?? '/')
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  // const active = !!to && !!matchPath({ path: to, end: to === '/' }, pathname)
-  const active = !!to && (pathname === to || (to !== '/' && to !== '/billing' && pathname.startsWith(`${to}/`)))
+ const active = !!to && (
+    pathname === to ||
+    (to !== '/dashboard' && to !== '/dashboard/billing' && pathname.startsWith(`${to}/`))
+  )
   return (
     <SidebarItem
       href={to ? href : undefined}
@@ -68,13 +71,14 @@ function UserFooter() {
   const { collapsed } = useSidebar()
   const { openModal } = useUi()
   const firm = useQuery(() => firmApi.get())
+  const { displayName, initials } = useAuth()
   return (
-    <button type="button" onClick={() => openModal({ type: 'account' })} aria-label={`Account. Signed in as Sarah Mitchell, ${firm?.name ?? ''}`}
+    <button type="button" onClick={() => openModal({ type: 'account' })} aria-label={`Account. Signed in as ${displayName}, ${firm?.name ?? ''}`}
       className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] p-1 text-left hover:bg-white/5">
-      <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-300 text-[11px] font-bold text-accent-ink">SM</span>
+      <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-300 text-[11px] font-bold text-accent-ink">{initials}</span>
       {!collapsed && (
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[12.5px] font-medium leading-tight">Sarah Mitchell</span>
+          <span className="block truncate text-[12.5px] font-medium leading-tight">{displayName}</span>
           <span className="block truncate text-[11px] leading-tight text-[var(--muted-foreground)]">{firm?.name}</span>
         </span>
       )}
@@ -131,13 +135,14 @@ function Toolbar() {
   const { filter, setFilter, openModal } = useUi()
   const seg = {
     messages: <Seg value={filter.inbox} onChange={x => setFilter('inbox', x)} options={[['all', 'All'], ['text', 'Texts'], ['email', 'Emails']]} />,
+    campaigns: <Seg label="Show" value={filter.campview} onChange={x => setFilter('campview', x)} options={[['campaigns', 'Campaigns'], ['templates', 'Templates']]} />,
   }[id]
     
   return (
     <>
       <nav className="topnav" aria-label="Portal">
         <GlobalSearch />
-        <button className="btn btn--icon only-phone-inline" type="button" onClick={() => navigate('/settings')} aria-label="Settings"><Icon name="gear" /></button>
+        <button className="btn btn--icon only-phone-inline" type="button" onClick={() => navigate('/dashboard/settings')} aria-label="Settings"><Icon name="gear" /></button>
       </nav>
       <header className="toolbar">
         <div className="toolbar__title">
