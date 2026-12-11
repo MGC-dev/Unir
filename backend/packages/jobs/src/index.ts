@@ -12,12 +12,14 @@ export const QUEUES = {
   webhooks: 'webhooks',
   onboarding: 'onboarding',
   scheduled: 'scheduled',
+  email: 'email',
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 export interface LeadCreatedJob { firmId: string; contactId: string; leadId: string; isNewContact: boolean }
 export interface SendMessageJob { messageId: string }
 export interface InboundSmsJob { firmId: string; from: string; to: string; body: string; messageSid: string }
+export interface SendEmailJob {emailLogId: string;}
 
 /** Retry policy for every job: exponential backoff, kept failures for the ops screen. */
 export const DEFAULT_JOB_OPTIONS = {

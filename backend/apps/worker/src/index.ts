@@ -6,8 +6,10 @@ import { Worker, type Job } from 'bullmq';
 import { z } from 'zod';
 import { serviceClient, supabaseRepos } from '@mgc/db';
 import { onInboundSms, onLeadCreated, onSendSms, type WorkerDeps } from '@mgc/flows';
-import { QUEUES, bullQueues, redisConnection, type InboundSmsJob, type LeadCreatedJob, type SendMessageJob } from '@mgc/jobs';
+import { QUEUES, bullQueues, redisConnection, type InboundSmsJob, type LeadCreatedJob, type SendMessageJob , type SendEmailJob,} from '@mgc/jobs';
 import { twilioSender } from '@mgc/messaging';
+import { onSendEmail } from './email';
+
 
 const env = z.object({
   SUPABASE_URL: z.string().url(),
@@ -44,6 +46,9 @@ const handlers: Record<string, Record<string, Handler>> = {
   [QUEUES.esign]: {
     // Documenso events: stage updates and signed-PDF storage land in the Contracts workstream.
     'document.event': async (j) => log('info', 'documenso event received', { jobId: j.id }),
+  },
+  [QUEUES.email]: {
+    send: (j) => onSendEmail(db, j as Job<SendEmailJob>),
   },
 };
 

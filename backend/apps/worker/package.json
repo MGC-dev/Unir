@@ -19,6 +19,7 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
-    "@mgc/config": "workspace:*"
+    "@mgc/config": "workspace:*",
+    "@mgc/email": "workspace:*"
   }
 }

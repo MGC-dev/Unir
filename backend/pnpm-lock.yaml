@@ -112,6 +112,9 @@ importers:
       '@mgc/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@mgc/email':
+        specifier: workspace:*
+        version: link:../../packages/email
 
   packages/config: {}
 
@@ -140,6 +143,25 @@ importers:
       supabase:
         specifier: 2.122.0
         version: 2.122.0
+
+  packages/email:
+    dependencies:
+      nodemailer:
+        specifier: ^10.6.1
+        version: 10.6.1
+      resend:
+        specifier: 4.8.0
+        version: 4.8.0(react-dom@19.1.10(react@19.1.10))(react@19.1.10)
+    devDependencies:
+      '@mgc/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
 
   packages/flows:
     dependencies:

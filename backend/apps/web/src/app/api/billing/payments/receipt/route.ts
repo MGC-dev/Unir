@@ -337,8 +337,11 @@ export async function POST(request: NextRequest) {
     }
 
     const invoiceHistory = historyPayments
-      .filter((item) => item.payment_status === 'completed')
-      .map((historyPayment) => ({
+    .filter(
+      (item) =>
+        String(item.payment_status ?? '').trim().toLowerCase() === 'completed',
+    )
+    .map((historyPayment) => ({
         ...historyPayment,
         allocated_amount: (historyAllocations || [])
           .filter((item: any) => item.payment_id === historyPayment.id)

@@ -96,17 +96,22 @@ export default function Payments() {
     setSaving(true);
     setError('');
     try {
-      await billingService.createPayment({
-        invoiceId: invId,
-        date,
-        amount: paymentAmount,
-        method,
-        transactionId: transaction.trim() || undefined,
-        note: note.trim() || undefined,
-      });
-      await loadData();
-      setOpen(false);
-      resetForm();
+      const createdPayment = await billingService.createPayment({
+      invoiceId: invId,
+      date,
+      amount: paymentAmount,
+      method,
+      transactionId: transaction.trim() || undefined,
+      note: note.trim() || undefined,
+    });
+
+    await loadData();
+    setOpen(false);
+    resetForm();
+
+    // Email the receipt after the payment has been successfully saved.
+    // Email failure must not undo the payment.
+    await handleReceipt(createdPayment, 'email');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to record this payment.');
     } finally {

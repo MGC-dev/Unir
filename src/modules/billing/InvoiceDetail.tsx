@@ -4,7 +4,7 @@ import { useNavigate,useParams } from 'react-router-dom'
 import { IconArrowLeft,IconPrinter,IconPencil,IconCreditCard,IconCopy,IconClock,IconUser,IconActivity,IconFileText } from '@tabler/icons-react'
 import { Tag } from '../../shared/ui'
 import { leadsApi,useQuery } from '../../api'
-import { usePayments } from './billingStore'
+import type { Payment } from './types'
 import { billingService } from './billingService'
 import { InvoiceForm } from './InvoiceForm'
 import type { Invoice, InvoiceInput, InvoiceStatus } from './types'
@@ -15,7 +15,9 @@ export default function InvoiceDetail() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const leads = useQuery(() => leadsApi.list()) ?? []
-  const payments = usePayments().filter((p) => p.invoiceId === id)
+  const [payments, setPayments] = useState<Payment[]>([])
+  const [paymentsLoading, setPaymentsLoading] = useState(true)
+  const [paymentsError, setPaymentsError] = useState('')
 
   const [invoice, setInvoice] = useState<Invoice | null>(null)
   const [editing, setEditing] = useState(false)
@@ -53,6 +55,46 @@ export default function InvoiceDetail() {
       active = false
     }
   }, [id])
+
+  useEffect(() => {
+  let active = true
+
+  const loadPayments = async () => {
+    try {
+      setPaymentsLoading(true)
+      setPaymentsError('')
+
+      // Fetch real payment records and their invoice allocations from Supabase.
+      const records = await billingService.listPayments()
+
+      if (active) {
+        setPayments(
+          records.filter((payment) => payment.invoiceId === id)
+        )
+      }
+    } catch (error) {
+      console.error('Invoice payment history failed to load:', error)
+
+      if (active) {
+        setPaymentsError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to load payment history.'
+        )
+      }
+    } finally {
+      if (active) {
+        setPaymentsLoading(false)
+      }
+    }
+  }
+
+  void loadPayments()
+
+  return () => {
+    active = false
+  }
+}, [id])
 
   const save = async (input: InvoiceInput) => {
     try {
@@ -161,7 +203,11 @@ export default function InvoiceDetail() {
   title={!invoice.customerEmail ? 'Customer email is missing' : sendingEmail ? 'Sending invoice email' : 'Send invoice PDF by email'}
 >
   {sendingEmail ? <span className="billing-email-spinner" aria-hidden="true" /> : <IconFileText size={15} />}
-  {sendingEmail ? 'Sending…' : 'Resend Email'}
+  {sendingEmail
+  ? 'Sending…'
+  : invoice.status === 'draft'
+    ? 'Send Invoice'
+    : 'Send Update / Resend'}
 </button>
   <button className="btn" onClick={()=>navigate(`/billing/payments?invoice=${invoice.id}`)}><IconCreditCard size={15}/>Record payment</button><button className="btn btn--prominent" onClick={()=>window.print()}><IconPrinter size={15}/>Print / Save PDF</button></div></div>
   {emailFeedback && (
@@ -178,39 +224,149 @@ export default function InvoiceDetail() {
   <div className="billing-detail-title"><div><p className="footnote">Invoice record</p><h2>{invoice.number}</h2><p>{invoice.customerName} · Created {date(invoice.createdAt)}</p></div><Tag tone={tones[invoice.status]}>{labels[invoice.status]}</Tag></div>
   <div className="billing-detail-kpis"><div><span>Invoice total</span><b>{amount(invoice.total,invoice.currency)}</b></div><div><span>Amount paid</span><b className="positive">{amount(invoice.amountPaid,invoice.currency)}</b></div><div><span>Balance due</span><b>{amount(invoice.balanceDue,invoice.currency)}</b></div><div><span>Late fees</span><b>{amount(invoice.lateFeeAmount,invoice.currency)}</b></div></div>
   <div className="billing-detail-grid"><div className="billing-detail-main">
-   <section className="billing-panel"><div className="billing-panel__head"><div><h3>Invoice information</h3><p className="footnote">Billing details and customer information</p></div><span className="billing-detail-number">{invoice.number}</span></div><div className="billing-info-grid"><div><small>Bill to</small><b>{invoice.customerName}</b><span>{invoice.customerEmail||'No email provided'}</span></div><div><small>Invoice date</small><b>{date(invoice.invoiceDate)}</b><small className="sub-label">Due date</small><b>{date(invoice.dueDate)}</b></div><div><small>Currency</small><b>{invoice.currency}</b><small className="sub-label">Linked CRM lead</small><b>{invoice.relatedLeadId||'Not linked'}</b></div></div>
-   <div className="billing-panel__head">
-  <div>
-    <h3>Invoice services</h3>
-    <p className="footnote">Professional services and fees</p>
-  </div>
-</div>
-<div className="billing-table-wrap">
-  <table className="billing-table">
-    <thead>
-      <tr>
-        <th>Description</th>
-        <th>Amount</th>
-      </tr>
-    </thead>
-    <tbody>
-      {invoice.items.map((x) => (
-        <tr key={x.id}>
-          <td><b>{x.description}</b></td>
-          <td>
-            <b>{amount(x.quantity * x.unitPrice, invoice.currency)}</b>
-          </td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
-</div>
-    <div className="billing-detail-bottom"><div className="billing-notes"><h4>Notes & payment instructions</h4><p>{invoice.notes||'No additional notes.'}</p></div><div className="billing-invoice-totals"><div><span>Subtotal</span><b>{amount(invoice.subtotal,invoice.currency)}</b></div><div><span>Discount</span><b>−{amount(invoice.discount,invoice.currency)}</b></div><div><span>Tax ({invoice.taxRate}%)</span><b>{amount(invoice.taxAmount,invoice.currency)}</b></div><div className="is-total"><span>Invoice total</span><b>{amount(invoice.total,invoice.currency)}</b></div><div><span>Payments received</span><b>{amount(invoice.amountPaid,invoice.currency)}</b></div><div className="is-balance"><span>Balance due</span><b>{amount(invoice.balanceDue,invoice.currency)}</b></div></div></div>
-   </section>
+   <section className="billing-panel">
+    <div className="billing-panel__head">
+      <div>
+        <h3>Payment history</h3>
+        <p className="footnote">
+          Payments linked to this invoice
+        </p>
+      </div>
+
+      <div className="billing-row-actions">
+        <Tag tone="tint">
+          {payments.length} {payments.length === 1 ? 'Payment' : 'Payments'}
+        </Tag>
+
+        <button
+          className="btn btn--plain btn--sm"
+          onClick={() =>
+            navigate(`/billing/payments?invoice=${invoice.id}`)
+          }
+        >
+          View payments
+        </button>
+      </div>
+    </div>
+
+    {paymentsLoading ? (
+      <p className="billing-empty">
+        Loading payment history...
+      </p>
+    ) : paymentsError ? (
+      <p className="billing-error" role="alert">
+        {paymentsError}
+      </p>
+    ) : payments.length > 0 ? (
+      <>
+        <div className="billing-table-wrap">
+          <table className="billing-table">
+            <thead>
+              <tr>
+                <th>Payment reference</th>
+                <th>Payment date</th>
+                <th>Method</th>
+                <th>Transaction ID</th>
+                <th>Amount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {payments.map((payment) => (
+                <tr key={payment.id}>
+                  <td>
+                    <b>{payment.reference}</b>
+                  </td>
+
+                  <td>{date(payment.date)}</td>
+
+                  <td>{payment.method}</td>
+
+                  <td>
+                    {payment.transactionId || '—'}
+                  </td>
+
+                  <td>
+                    <b>
+                      {amount(payment.amount, payment.currency)}
+                    </b>
+                  </td>
+
+                  <td>
+                    <Tag
+                      tone={
+                        payment.status === 'completed'
+                          ? 'green'
+                          : payment.status === 'pending'
+                            ? 'orange'
+                            : payment.status === 'failed'
+                              ? 'red'
+                              : 'tint'
+                      }
+                    >
+                      {payment.status}
+                    </Tag>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="billing-detail-bottom">
+          <div className="billing-notes">
+            <h4>Payment summary</h4>
+            <p>
+              {payments.length} payment record(s) linked to this invoice.
+            </p>
+          </div>
+
+          <div className="billing-invoice-totals">
+            <div>
+              <span>Total recorded payments</span>
+              <b>
+                {amount(
+                  payments.reduce(
+                    (total, payment) =>
+                      total + (
+                        payment.status === 'completed'
+                          ? payment.amount
+                          : 0
+                      ),
+                    0
+                  ),
+                  invoice.currency
+                )}
+              </b>
+            </div>
+
+            <div>
+              <span>Invoice amount paid</span>
+              <b>
+                {amount(invoice.amountPaid, invoice.currency)}
+              </b>
+            </div>
+
+            <div className="is-balance">
+              <span>Remaining balance</span>
+              <b>
+                {amount(invoice.balanceDue, invoice.currency)}
+              </b>
+            </div>
+          </div>
+        </div>
+      </>
+    ) : (
+      <p className="billing-empty">
+        No payment records are linked to this invoice yet.
+      </p>
+    )}
+  </section>
    <section className="billing-panel"><div className="billing-panel__head"><div><h3>Late fee details</h3><p className="footnote">Late fee assessment for this invoice</p></div><Tag tone={invoice.lateFeeAmount>0?'orange':'tint'}>{invoice.lateFeeAmount>0?'Applied':'Not applied'}</Tag></div><div className="billing-latefee"><div><small>Late fee amount</small><b>{amount(invoice.lateFeeAmount,invoice.currency)}</b></div><div><small>Applied policy</small><b>{invoice.lateFeeRule}</b></div>
    {/* <p>Late-fee calculation is displayed for transparency. Automatic assessment and firm-specific rules will be configured in Billing Settings during the backend phase.</p> */}
    </div></section>
-   <section className="billing-panel"><div className="billing-panel__head"><div><h3>Payment history</h3><p className="footnote">Payments linked to this invoice</p></div><button className="btn btn--plain btn--sm" onClick={()=>navigate(`/billing/payments?invoice=${invoice.id}`)}>View payments</button></div>{payments.length?<div className="billing-table-wrap"><table className="billing-table"><thead><tr><th>Reference</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead><tbody>{payments.map(p=><tr key={p.id}><td><b>{p.reference}</b></td><td>{date(p.date)}</td><td>{p.method}</td><td><b>{amount(p.amount,p.currency)}</b></td><td>{p.status}</td></tr>)}</tbody></table></div>:<p className="billing-empty">No payments have been recorded against this invoice yet.</p>}</section>
+   {/* <section className="billing-panel"><div className="billing-panel__head"><div><h3>Payment history</h3><p className="footnote">Payments linked to this invoice</p></div><button className="btn btn--plain btn--sm" onClick={()=>navigate(`/billing/payments?invoice=${invoice.id}`)}>View payments</button></div>{payments.length?<div className="billing-table-wrap"><table className="billing-table"><thead><tr><th>Reference</th><th>Date</th><th>Method</th><th>Amount</th><th>Status</th></tr></thead><tbody>{payments.map(p=><tr key={p.id}><td><b>{p.reference}</b></td><td>{date(p.date)}</td><td>{p.method}</td><td><b>{amount(p.amount,p.currency)}</b></td><td>{p.status}</td></tr>)}</tbody></table></div>:<p className="billing-empty">No payments have been recorded against this invoice yet.</p>}</section> */}
   </div><aside className="billing-detail-side">
    <section className="billing-panel"><div className="billing-panel__head"><div><h3>Record ownership</h3><p className="footnote">Audit information</p></div><IconUser size={17}/></div><div className="billing-owner"><div className="billing-avatar">{invoice.createdBy.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()}</div><div><small>Created by</small><b>{invoice.createdBy}</b><span>{stamp(invoice.createdAt)}</span></div></div><div className="billing-owner"><div className="billing-avatar muted">{invoice.updatedBy.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()}</div><div><small>Last updated by</small><b>{invoice.updatedBy}</b><span>{stamp(invoice.updatedAt)}</span></div></div></section>
    {/* <section className="billing-panel"><div className="billing-panel__head"><div><h3>Activity timeline</h3><p className="footnote">Changes and events</p></div><IconActivity size={17}/></div><div className="billing-timeline">{invoice.activity.map(a=><div className="billing-timeline-item" key={a.id}><i/><div><b>{a.action}</b><span>{a.by} · {stamp(a.at)}</span>{a.detail&&<small>{a.detail}</small>}</div></div>)}</div></section> */}
