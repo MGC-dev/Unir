@@ -1,4 +1,4 @@
-node_modules
+node_modules/
 # Local secrets (Supabase keys etc.)
 .env.local
 .env.*.local

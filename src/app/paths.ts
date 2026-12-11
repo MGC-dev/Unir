@@ -17,5 +17,8 @@ export const authMode = (page?: string) =>
   (Object.keys(AUTH) as SignInMode[]).find(m => AUTH[m] === `/auth/${page}`)
 
 /** Portal sections that used to live at the site root, e.g. /pipeline before /dashboard/pipeline. */
-export const OLD_PORTAL_PATHS = ['pipeline', 'leads', 'contacts', 'calendar', 'tasks', 'agenda', 'messages', 'campaigns', 'documents',
-  'reports', 'chat', 'agents', 'bots', 'services', 'integrations', 'settings']
+export const OLD_PORTAL_PATHS = [
+  'pipeline', 'leads', 'contacts', 'calendar', 'tasks', 'agenda',
+  'messages', 'campaigns', 'billing', 'documents', 'reports',
+  'chat', 'agents', 'bots', 'services', 'integrations', 'settings'
+]
