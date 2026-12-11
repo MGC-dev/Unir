@@ -66,7 +66,7 @@ useEffect(() => {
     setInvoices((current) => [invoice, ...current])
     setCreating(false)
 
-    navigate(`/billing/invoices/${invoice.id}`)
+    navigate(`/dashboard/billing/invoices/${invoice.id}`)
   } catch (error) {
     window.alert(
       error instanceof Error ? error.message : 'Unable to create invoice.',
@@ -99,7 +99,7 @@ return <div className="billing-page">
 
     <section className="billing-panel">
       {rows.length ? <div className="billing-table-wrap"><table className="billing-table"><thead><tr><th>Invoice</th><th>Customer</th><th>Invoice date</th><th>Due date</th><th>Total</th><th>Balance due</th><th>Status</th></tr></thead><tbody>
-        {rows.map(inv=><tr key={inv.id} onClick={()=>navigate(`/billing/invoices/${inv.id}`)}><td><b>{inv.number}</b></td><td>{inv.customerName}<small>{inv.customerEmail}</small></td><td>{dateLabel(inv.invoiceDate)}</td><td>{dateLabel(inv.dueDate)}</td><td><b>{amountLabel(inv.total,inv.currency)}</b></td><td>{amountLabel(inv.balanceDue,inv.currency)}</td><td><Tag tone={tone[inv.status]}>{statusLabel[inv.status]}</Tag></td></tr>)}
+        {rows.map(inv=><tr key={inv.id} onClick={()=>navigate(`/dashboard/billing/invoices/${inv.id}`)}><td><b>{inv.number}</b></td><td>{inv.customerName}<small>{inv.customerEmail}</small></td><td>{dateLabel(inv.invoiceDate)}</td><td>{dateLabel(inv.dueDate)}</td><td><b>{amountLabel(inv.total,inv.currency)}</b></td><td>{amountLabel(inv.balanceDue,inv.currency)}</td><td><Tag tone={tone[inv.status]}>{statusLabel[inv.status]}</Tag></td></tr>)}
       </tbody></table></div> : <div className="billing-empty"><IconSearch size={24}/><b>No invoices found</b><span>Try changing your search or filters, or create a new invoice.</span></div>}
     </section>
     {/* <p className="billing-footnote">Demo mode: records are stored in this browser's local storage, not sent to a server.</p> */}

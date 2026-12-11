@@ -36,7 +36,7 @@ export default function BillingDashboard() {
   return (
     <div className="billing-page">
       <HeaderActions>
-        <button className="btn btn--prominent" type="button" onClick={() => navigate('/billing/invoices/new')}><IconPlus size={16} />New invoice</button>
+        <button className="btn btn--prominent" type="button" onClick={() => navigate('/dashboard/billing/invoices/new')}><IconPlus size={16} />New invoice</button>
       </HeaderActions>
       {/* <div className="billing-intro">
         <div><p>Track invoices, collections and outstanding balances across your organization.</p></div>
@@ -64,9 +64,9 @@ export default function BillingDashboard() {
         </section>
       </div>
       <section className="billing-panel billing-recent">
-        <div className="billing-panel__head"><div><h3>Recent invoices</h3><p className="footnote">The latest invoice activity</p></div><button className="btn btn--plain btn--sm" type="button" onClick={() => navigate('/billing/invoices')}>View all <IconArrowUpRight size={15}/></button></div>
+        <div className="billing-panel__head"><div><h3>Recent invoices</h3><p className="footnote">The latest invoice activity</p></div><button className="btn btn--plain btn--sm" type="button" onClick={() => navigate('/dashboard/billing/invoices')}>View all <IconArrowUpRight size={15}/></button></div>
         {recent.length ? <div className="billing-table-wrap"><table className="billing-table"><thead><tr><th>Invoice</th><th>Customer</th><th>Due date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
-          {recent.map(inv => <tr key={inv.id} onClick={() => navigate(`/billing/invoices/${inv.id}`)}><td><b>{inv.number}</b></td><td>{inv.customerName}<small>{inv.customerEmail}</small></td><td>{dateLabel(inv.dueDate)}</td><td><b>{money(inv.total)}</b></td><td><Tag tone={statusTone[inv.status]}>{statusLabel[inv.status]}</Tag></td></tr>)}
+          {recent.map(inv => <tr key={inv.id} onClick={() => navigate(`/dashboard/billing/invoices/${inv.id}`)}><td><b>{inv.number}</b></td><td>{inv.customerName}<small>{inv.customerEmail}</small></td><td>{dateLabel(inv.dueDate)}</td><td><b>{money(inv.total)}</b></td><td><Tag tone={statusTone[inv.status]}>{statusLabel[inv.status]}</Tag></td></tr>)}
         </tbody></table></div> : <p className="billing-empty">No invoices have been created.</p>}
       </section>
       {/* <p className="billing-footnote">This is a frontend demonstration. Invoice and payment figures are sample data saved in this browser only.</p> */}
