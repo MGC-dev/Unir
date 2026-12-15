@@ -29,7 +29,7 @@ const EMAIL_NOTE: Record<BotRun['emailStatus'], string> = { none: 'Not emailed',
 const same = (a: BotInput, b: BotInput) => JSON.stringify(a) === JSON.stringify(b)
 
 /** An on/off switch for a list row. Position and fill both change, so the state never rests on colour alone. */
-function Switch({ on, onChange, labelledBy }: { on: boolean; onChange: () => void; labelledBy: string }) {
+export function Switch({ on, onChange, labelledBy }: { on: boolean; onChange: () => void; labelledBy: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-labelledby={labelledBy} onClick={onChange}
       className={cn('relative h-[26px] w-[44px] shrink-0 rounded-full outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ios-accent/50 focus-visible:ring-offset-2 motion-reduce:transition-none',
@@ -51,7 +51,7 @@ function Group({ title, tip, footer, children }: { title?: string; tip?: string;
   )
 }
 
-function SwitchRow({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: () => void }) {
+export function SwitchRow({ label, hint, on, onChange }: { label: string; hint?: string; on: boolean; onChange: () => void }) {
   const id = useId()
   return (
     <div className="flex min-h-11 items-center gap-3 py-2 pr-3 pl-4">

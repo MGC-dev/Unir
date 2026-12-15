@@ -152,6 +152,26 @@ person) or the system did it. Firm admins can read their firm's log; nobody can 
 7. In Resend: verify each firm's sending domain, and add a webhook to
    `https://<project ref>.supabase.co/functions/v1/resend-webhook` for delivered, opened, bounced and complained events.
 
+## From consultation to onboarding (automation)
+
+Firms switch it on in Settings → Automation, or by asking one of their agents in chat (`set_automation` in `chat`).
+A Calendly booking creates the ticket → when the call ends Fireflies sends the transcript → the agent fills in the
+contract documents (draft for review, or sent straight away) → once signed, a Stripe payment link → once paid, the
+ticket moves to Onboarding and the client gets the onboarding email with the firm's Calendly link.
+
+- `connect`: admins connect Calendly (personal access token; needs a paid Calendly plan for webhooks), Fireflies
+  (API key, then they paste the webhook address and signing secret shown into Fireflies) and Stripe (Connect OAuth).
+  Tokens are kept in `connector_secrets`, readable only by the functions.
+- `meeting-webhook`: Calendly bookings and Fireflies transcripts; `_shared/automation.ts` reads the call.
+- `sign`: signing, then the payment request and the Pay button (`pay` makes a Stripe Checkout page on the firm's account).
+- `stripe-webhook`: marks the payment, moves the ticket to Onboarding, sends the onboarding email.
+- Stripe needs MGC's platform keys (`STRIPE_SECRET_KEY`, `STRIPE_CLIENT_ID`, `STRIPE_WEBHOOK_SECRET`). In the Stripe
+  dashboard add the redirect URI `https://<project ref>.supabase.co/functions/v1/connect` under Connect → OAuth, and a
+  webhook to `.../functions/v1/stripe-webhook` for events on connected accounts: `checkout.session.completed`,
+  `checkout.session.async_payment_succeeded`, `account.updated`, `account.application.deauthorized`.
+- To try the call step without a real call (MGC only): POST `.../meeting-webhook?src=test` with the
+  `x-runner-secret` header and `{ meeting_id, transcript: { title, text } }`.
+
 ## Onboard a firm (MGC)
 
 1. Authentication → Users → **Invite user** with the firm's first admin's email.
@@ -176,6 +196,5 @@ Supabase adds the signed-in person's token, and each function checks it and thei
 
 - **Texts:** no texting provider yet (RingCentral or Twilio). Texts are recorded as *held* with the reason.
 - **Automatic campaigns** ("when a ticket moves to Signed") need a trigger or a database webhook that calls a sender.
-- **Payments:** Stripe (each firm connects its own account) will be a webhook function. E-signature is built in: see the `sign` function.
 - **Very large sends:** `send-campaign` handles up to 2,000 people per request; bigger audiences need a queue.
 - **The portal still uses its mock data** (`src/api/index.ts`). Next step: replace each function there with a Supabase query or function call; the shapes stay the same.

@@ -5,8 +5,8 @@ import { type EmailBrand, renderEmail } from './emailLayout.ts'
 export { renderEmail }
 
 export interface LeadRow {
-  id: string; name: string; email: string; phone: string; matter: string; practice: string
-  source: string; value: number; stage: string; owner_id: string | null; opted_out: boolean; unsubscribe_token?: string
+  id: string; firm_id: string; name: string; email: string; phone: string; matter: string; practice: string
+  source: string; value: number; stage: string; owner_id: string | null; opted_out: boolean; unsubscribe_token?: string; notes?: string
 }
 export interface FirmRow {
   id: string; name: string; domain: string | null; domain_status: string; phone_number: string | null; text_status: string

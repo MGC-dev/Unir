@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { leadsApi, servicesApi, useQuery } from '../../api'
+import { leadsApi, live, servicesApi, useQuery } from '../../api'
 import type { Lead } from '../../api/types'
 import { useUi } from '../../app/UiContext'
 import { Icon } from '../../shared/Icon'
@@ -23,7 +23,9 @@ export function RequestPaymentModal({ lead: l }: { lead: Lead }) {
   const confirm = async () => {
     if (busy || !mine.length) return
     setBusy(true)
-    await leadsApi.setStage(l.id, 'payment')
+    // Signed online: email the client a Stripe payment link (the server moves the ticket). Otherwise move it by hand.
+    const online = live && l.doc?.status === 'signed' && !!l.doc.signedFile && !l.doc.payment && due > 0
+    if (!(online && await leadsApi.requestPaymentOnline(l.id))) await leadsApi.setStage(l.id, 'payment')
     close()
   }
 

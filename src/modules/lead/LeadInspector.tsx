@@ -34,10 +34,13 @@ export function LeadInspector({ lead: l }: { lead: Lead }) {
   let primary: React.ReactNode = null
   if (l.stage === 'new') primary = <button className="btn btn--prominent" type="button" onClick={() => leadsApi.logCall(l.id)}><Icon name="phone" small />Log Call</button>
   else if (l.stage === 'contacted') primary = <button className="btn btn--prominent" type="button" onClick={() => stage('consult')}><Icon name="calendar" small />Book Consultation</button>
-  else if (l.stage === 'consult') primary = <button className="btn btn--prominent" type="button" disabled={!mine.length} title={mine.length ? undefined : 'Add the services first'} onClick={() => openModal({ type: 'send-docs', id: l.id })}><Icon name="doc" small />Send Contract</button>
-  else if (l.stage === 'contract') primary = <button className="btn btn--prominent" type="button" onClick={() => leadsApi.sendForSignature(l.id)}><Icon name="pencil" small />Send for Signature</button>
+  else if (l.stage === 'consult') primary = <button className="btn btn--prominent" type="button" disabled={!mine.length} title={mine.length ? undefined : 'Add the services first'} onClick={() => openModal({ type: 'send-docs', id: l.id })}><Icon name="doc" small />{l.doc?.status === 'draft' ? 'Review Contract' : 'Send Contract'}</button>
+  else if (l.stage === 'contract') primary = l.doc?.status === 'draft'
+    ? <button className="btn btn--prominent" type="button" onClick={() => openModal({ type: 'send-docs', id: l.id })}><Icon name="doc" small />Review Contract</button>
+    : <button className="btn btn--prominent" type="button" onClick={() => leadsApi.sendForSignature(l.id)}><Icon name="pencil" small />Send for Signature</button>
   else if (l.stage === 'signed') primary = <button className="btn btn--prominent" type="button" onClick={() => openModal({ type: 'request-payment', id: l.id })}><Icon name="bolt" small />Request Payment</button>
-  else if (l.stage === 'payment') primary = <button className="btn btn--prominent" type="button" onClick={() => stage('delivered')}><Icon name="check" small />Mark Services Provided</button>
+  else if (l.stage === 'payment') primary = <button className="btn btn--prominent" type="button" onClick={() => stage('onboarding')}><Icon name="check" small />Mark Paid</button>
+  else if (l.stage === 'onboarding') primary = <button className="btn btn--prominent" type="button" onClick={() => stage('delivered')}><Icon name="check" small />Mark Services Provided</button>
 
   const stageName = l.stage === 'lost' ? 'Lost' : STAGES[idx].label
   const stageNo = l.stage === 'lost' ? null : `Step ${idx + 1} of ${STAGES.length}`

@@ -36,9 +36,13 @@ export function SendDocumentsModal({ lead: l }: { lead: Lead }) {
   // start on the engagement documents with the engagement letter selected, every document's inputs filled from the ticket
   useEffect(() => {
     if (!ready || Object.keys(values).length) return
-    setValues(Object.fromEntries(docs.map(d => [d.id, prefill(d.fields, l, firm!.name, (l.serviceIds ?? []).map(id => catalog!.find(s => s.id === id)?.name).filter(Boolean).join(', '))])))
-    const start = docs.find(d => d.category === 'Engagement') ?? docs[0]
-    setSelected([start.id]); setFocus(start.id); setCategory(start.category)
+    const filled = Object.fromEntries(docs.map(d => [d.id, prefill(d.fields, l, firm!.name, (l.serviceIds ?? []).map(id => catalog!.find(s => s.id === id)?.name).filter(Boolean).join(', '))]))
+    // A contract the automation prepared from the call: start from what it filled in.
+    const drafted = l.doc?.status === 'draft' ? (l.doc.items ?? []).filter(i => docs.some(d => d.id === i.templateId)) : []
+    for (const i of drafted) filled[i.templateId] = { ...filled[i.templateId], ...Object.fromEntries(Object.entries(i.values ?? {}).filter(([, v]) => v)) }
+    setValues(filled)
+    const start = docs.find(d => d.id === drafted[0]?.templateId) ?? docs.find(d => d.category === 'Engagement') ?? docs[0]
+    setSelected(drafted.length ? drafted.map(i => i.templateId) : [start.id]); setFocus(start.id); setCategory(start.category)
   }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const categories = useMemo(() => DOC_CATEGORIES.filter(c => docs.some(d => d.category === c)), [docs])

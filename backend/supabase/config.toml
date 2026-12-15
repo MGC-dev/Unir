@@ -34,3 +34,16 @@ verify_jwt = false
 
 [functions.sign]
 verify_jwt = false
+
+# Settings → Integrations: connect Calendly, Fireflies, Stripe. Stripe sends people back here (GET) without a Supabase
+# login; it checks its signed state instead. Its POST actions check the person's login in the function.
+[functions.connect]
+verify_jwt = false
+
+# Calendly and Fireflies call this; each firm's address has a random key, and calls are checked (see the function).
+[functions.meeting-webhook]
+verify_jwt = false
+
+# Stripe calls this with its own signature (STRIPE_WEBHOOK_SECRET).
+[functions.stripe-webhook]
+verify_jwt = false

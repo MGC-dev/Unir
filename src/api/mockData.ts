@@ -14,9 +14,10 @@ export const config: PortalConfig = {
     { id: 'contract', label: 'Contract Sent', next: 'Waiting for signature' },
     { id: 'signed', label: 'Signed', next: 'Request the retainer payment' },
     { id: 'payment', label: 'Payment Pending', next: 'Collect the retainer payment' },
+    { id: 'onboarding', label: 'Onboarding', next: 'Hold the onboarding call' },
     { id: 'delivered', label: 'Services Provided', next: 'Closed' },
   ],
-  sources: { web: 'Website Form', email: 'Email', text: 'Text Message', manual: 'Phone Call', referral: 'Referral', ads: 'Google Ads' },
+  sources: { web: 'Website Form', email: 'Email', text: 'Text Message', manual: 'Phone Call', referral: 'Referral', ads: 'Google Ads', calendly: 'Calendly Booking' },
   owners: ['Sarah Mitchell', 'David Cohen', 'Priya Nair', 'James Okafor'],
   lostReasons: ['Went with another firm', 'Could not afford the fee', 'Outside our practice areas', 'No response after follow-up', 'Conflict of interest'],
   practiceAreas: ['Family law', 'Personal injury', 'Immigration', 'Estate planning', 'Employment', 'Criminal defense', 'Business law', 'Real estate'],
@@ -62,6 +63,9 @@ export const integrations = (): Integration[] => [
   { id: 'gmail', name: 'Gmail', icon: 'mail', on: false, desc: 'Connect your firm’s Google Workspace inbox so email threads land on the lead’s timeline.' },
   { id: 'outlook', name: 'Microsoft Outlook', icon: 'mail', on: false, desc: 'Sync calendars and keep email threads on the lead’s timeline.' },
   { id: 'calls', name: 'Call Tracking', icon: 'phone', on: false, desc: 'Tracked calls become leads, with the number and source attached.' },
+  { id: 'calendly', name: 'Calendly', icon: 'calendar', on: false, desc: 'Consultations booked in Calendly create the ticket, with the client’s booking answers.' },
+  { id: 'fireflies', name: 'Fireflies', icon: 'messages', on: false, desc: 'When a call ends, its transcript is read to prepare the client’s contract.' },
+  { id: 'stripe', name: 'Stripe', icon: 'bolt', on: false, desc: 'Clients pay the firm online after signing. Payments go straight to your own Stripe account.' },
 ]
 
 /** n working days from today (skips weekends), at hh:mm */
@@ -243,7 +247,7 @@ export const campaignFolders = (): CampaignFolder[] => {
 export const SEED_FOLDER: Record<string, string> = { c1: 'f1', c2: 'f1', c3: 'f1', c4: 'f1', c5: 'f3', c6: 'f3', c7: 'f2', c8: 'f2' }
 
 export function campaigns(leadList: Lead[]): Campaign[] {
-  const past = leadList.filter(l => l.stage === 'signed' || l.stage === 'payment' || l.stage === 'delivered')
+  const past = leadList.filter(l => ['signed', 'payment', 'onboarding', 'delivered'].includes(l.stage))
   const auto = (c: Omit<Campaign, 'kind' | 'recipients' | 'sent'>): Campaign => ({ ...c, kind: 'auto', recipients: [], sent: 0 })
   const survey = (id: string, name: string, metric: 'nps' | 'csat', scores: number[], ago: number): Campaign => ({
     id, kind: 'survey', metric, name, active: metric === 'nps', audience: 'clients', channel: 'Text and Email', steps: 1, sent: past.length, sentAt: Date.now() - ago * DAY,

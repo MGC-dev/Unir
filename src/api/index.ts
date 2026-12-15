@@ -5,13 +5,13 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { config as seedConfig, enquiryPool, team as seedTeam } from './mockData'
 import * as srv from './mockServer'
 import { store, live } from './mockServer'
-import { addDomain, botRuns, googleCalendarEvents, googleCalendarStatus, googleConnect, googleDisconnect, type GoogleCalendarEvent, type GoogleCalendarState, checkDomain, inviteMember, sendSigningLink, signedCopyUrl, isAdmin, liveChat, reload as reloadLive, remote, runAgent, uploadLogo } from './remote'
+import { addDomain, botRuns, googleCalendarEvents, googleCalendarStatus, googleConnect, googleDisconnect, type GoogleCalendarEvent, type GoogleCalendarState, checkDomain, inviteMember, sendSigningLink, signedCopyUrl, isAdmin, connectStatus, connectCalendly, connectFireflies, connectStripe, disconnectProvider, requestPaymentOnline, type ConnectStatus, liveChat, reload as reloadLive, remote, runAgent, uploadLogo } from './remote'
 
 export { live }
 import { toast } from '../shared/toast' // mock-only: a real backend would not toast, the UI would
 import type {
   Task, AudienceKey, Campaign, PortalConfig, Firm, FirmEvent, Integration, Lead, NewCampaignInput, NewLeadInput,
-  DocFile, DocField, PortalDocument, SearchHit, Service, SendProgress, SentItem, SourceId, StageId, TeamMember, CampaignTag, CampaignChannel, CampaignFolder, MessageTemplate, TemplateChannel, SurveyMetric, Bot, BotAction, BotModel, BotTool, ChatConversation, ExternalTool, BotSchedule, BotRun, FirmBrand } from './types'
+  DocFile, DocField, PortalDocument, SearchHit, Service, SendProgress, SentItem, SourceId, StageId, TeamMember, CampaignTag, CampaignChannel, CampaignFolder, MessageTemplate, TemplateChannel, SurveyMetric, Automation, Bot, BotAction, BotModel, BotTool, ChatConversation, ExternalTool, BotSchedule, BotRun, FirmBrand } from './types'
 import { BOT_ACTIONS, BOT_TOOLS } from './types'
 
 const clone = <T,>(v: T): T => structuredClone(v)
@@ -53,6 +53,14 @@ export const leadsApi = {
   setServices(id: string, ids: string[]) { srv.setServices(srv.findLead(id), ids); return done() },
   /** Sends the already-approved documents for signature. No modal; the stage changes when the e-signature API reports back. */
   sendForSignature(id: string) { if (live) return emailSigningLink(id); srv.requestSignature(srv.findLead(id)); return done() },
+  /**
+   * Live, for documents signed online: emails the client a Stripe payment link (the ticket moves to Payment Pending).
+   * Returns false when it couldn't, so the caller can fall back to moving the ticket by hand.
+   */
+  async requestPaymentOnline(id: string): Promise<boolean> {
+    try { await requestPaymentOnline(id); toast('Payment link emailed', 'The ticket moves to Onboarding when they pay'); return true }
+    catch (e) { toast('Payment link not sent', e instanceof Error ? e.message : undefined); return false }
+  },
   /** Live: a link to the signed PDF, valid for a few minutes. */
   signedCopyUrl: (path: string) => signedCopyUrl(path),
   sign(id: string, by: string) { srv.signContract(srv.findLead(id), by); return done() },
@@ -209,6 +217,33 @@ const clean = (i: TemplateInput) => {
   const subject = i.channel === 'Email' ? i.subject : undefined
   const tags = (i.tags ?? []).filter(g => (i.body + (subject ?? '')).includes(`{${g.id}}`))
   return { name: i.name.trim(), channel: i.channel, subject, body: i.body, tags: tags.length ? tags : undefined }
+}
+
+/** The default automation, before a firm has saved one. */
+export const DEFAULT_AUTOMATION: Automation = {
+  enabled: false, botId: null, consultEvents: [], documents: [], reviewFirst: true, payment: true, paymentAmount: 'services', currency: 'usd',
+  onboarding: true, onboardingLink: '', onboardingSubject: 'Welcome to {firm}: book your onboarding call',
+  onboardingBody: 'Hi {first},\n\nThank you, your payment has been received and we’re ready to get started on your {matter}.\n\nThe next step is a short onboarding call with our team. Please choose a time that suits you using the link below.',
+}
+
+/** From consultation to onboarding by itself: Settings → Automation, or an agent in chat. */
+export const automationApi = {
+  get: (): Promise<Automation> => reply(store.get().firm.automation ?? DEFAULT_AUTOMATION),
+  save(patch: Partial<Automation>) {
+    const f = store.get().firm
+    f.automation = { ...(f.automation ?? DEFAULT_AUTOMATION), ...patch }
+    return done()
+  },
+  /** Live: what's connected (and Fireflies' webhook details). Demo: from the integrations switches. */
+  async connections(): Promise<ConnectStatus> {
+    if (live) return connectStatus()
+    const on = (id: string) => !!store.get().integrations.find(i => i.id === id)?.on
+    return { calendly: { connected: on('calendly'), event_types: ['30 Minute Consultation', 'Onboarding call'] }, fireflies: { connected: on('fireflies') }, stripe: { connected: on('stripe'), charges_enabled: true }, stripe_available: true }
+  },
+  async connectCalendly(token: string) { const r = await connectCalendly(token); toast('Calendly connected', `As ${r.email}. New bookings now create tickets.`) },
+  async connectFireflies(key: string) { const r = await connectFireflies(key); toast('Fireflies connected', `As ${r.email}. Add the webhook in Fireflies to finish.`); return r },
+  connectStripe: () => connectStripe(),
+  async disconnect(provider: string, name: string) { await disconnectProvider(provider); toast(`${name} disconnected`) },
 }
 
 export const firmApi = {

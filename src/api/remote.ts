@@ -42,6 +42,8 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : typeof e === '
 const nameOf = (id: unknown) => remote.members.find(m => m.id === id)?.name ?? ''
 const idOf = (name?: string) => remote.members.find(m => m.name === name)?.id ?? null
 const isUuid = (s?: string) => !!s && /^[0-9a-f-]{36}$/i.test(s)
+/** Integrations connected through the connect function (tokens stay on the server). */
+export const SERVER_CONNECTED = ['calendly', 'fireflies', 'stripe']
 
 /** Every row of a table for this firm (pages past PostgREST's 1,000-row limit). */
 async function all(table: string, order = 'created_at', ascending = false, filter: [string, string] = ['firm_id', remote.firmId]): Promise<Any[]> {
@@ -82,6 +84,7 @@ async function fetchAll(): Promise<Tables> {
     all('campaign_folders', 'created_at', true), all('campaigns', 'created_at'), all('campaign_recipients', 'sent_at'), all('message_templates', 'updated_at'),
     all('integrations', 'provider'), all('bots', 'updated_at'), all('conversations', 'updated_at', false, ['user_id', remote.userId]),
   ])
+  const auto = (await sb().from('firm_automations').select('*').eq('firm_id', fid).maybeSingle()).data as Any
   const chatRows = convs.length ? (await sb().from('chat_messages').select('*').in('conversation_id', convs.map(c => c.id)).order('created_at')).data ?? [] : []
 
   const f = firms[0]
@@ -97,6 +100,11 @@ async function fetchAll(): Promise<Tables> {
     firm: {
       name: f?.name ?? '', domain: f?.domain ?? '', number: f?.phone_number ?? '', domainStatus: f?.domain_status ?? 'unverified', textStatus: f?.text_status ?? 'unregistered',
       domainRecords: f?.domain_records ?? [], domainCheckedAt: ms(f?.domain_checked_at),
+      automation: auto ? {
+        enabled: auto.enabled, botId: auto.bot_id, consultEvents: auto.consult_events ?? [], documents: auto.documents ?? [], reviewFirst: auto.review_first,
+        payment: auto.payment_enabled, paymentAmount: auto.payment_amount, currency: auto.currency, onboarding: auto.onboarding_enabled,
+        onboardingLink: auto.onboarding_link, onboardingSubject: auto.onboarding_subject, onboardingBody: auto.onboarding_body,
+      } : undefined,
       brand: { logoUrl: f?.email_logo_url ?? undefined, color: f?.email_brand_color ?? '#0f2347', signature: f?.email_signature ?? '', footer: f?.email_footer ?? '' },
     },
     leads: leads.map((r): Lead => {
@@ -107,8 +115,9 @@ async function fetchAll(): Promise<Tables> {
         optedOut: r.opted_out || undefined, notes: r.notes || undefined,
         serviceIds: svcBy[r.id]?.map(x => x.service_id),
         activities: (actsBy[r.id] ?? []).map((a): Activity => ({ id: a.id, t: ms(a.at)!, type: a.type, cls: a.cls, title: a.title, text: a.text ?? undefined, quote: a.quote ?? undefined })),
-        doc: p ? { id: p.id, status: p.status === 'signed' ? 'signed' : 'sent', sent: ms(p.sent_at)!, signed: ms(p.signed_at), by: p.signed_by ?? undefined, items: p.items ?? [],
-          viewed: ms(p.viewed_at), sentTo: p.sent_to ?? undefined, signedFile: p.signed_file_path ?? undefined } : null,
+        doc: p ? { id: p.id, status: p.status === 'signed' ? 'signed' : p.status === 'draft' ? 'draft' : 'sent', sent: ms(p.sent_at)!, signed: ms(p.signed_at), by: p.signed_by ?? undefined, items: p.items ?? [],
+          viewed: ms(p.viewed_at), sentTo: p.sent_to ?? undefined, signedFile: p.signed_file_path ?? undefined, auto: p.auto || undefined,
+          payment: p.payment_status === 'none' || !p.payment_status ? undefined : { status: p.payment_status, amount: Number(p.amount ?? 0), currency: p.currency ?? 'usd', requested: ms(p.payment_requested_at), paid: ms(p.paid_at) } } : null,
       }
     }),
     tasks: tasks.map((r): Task => ({
@@ -148,7 +157,9 @@ async function fetchAll(): Promise<Tables> {
       // Google Calendar is each person's own: connected when the signed-in person connected theirs.
       if (i.id === 'gcal') return { ...i, on: gcal.connected, account: gcal.email, desc: 'Your own Google Calendar events show in Calendar, next to the portal’s. Each person connects their own.' }
       const r = integ.find(x => x.provider === i.id)
-      return { ...i, on: r?.enabled ?? false, account: r?.enabled ? r?.settings?.email || undefined : undefined }
+      const st = r?.settings ?? {}
+      const account = !r?.enabled ? undefined : i.id === 'stripe' ? [st.name || st.account, st.charges_enabled === false ? 'not yet able to take payments' : ''].filter(Boolean).join(', ') : st.email || undefined
+      return { ...i, on: r?.enabled ?? false, account }
     }),
     bots: bots.map((r): Bot => ({
       id: r.id, name: r.name, description: r.description, instructions: r.instructions, model: r.model, tools: r.tools, actions: r.actions, external: r.external,
@@ -180,7 +191,7 @@ const toMessage = (m: Any): ChatMessage => ({
 const TABLES: [string, string][] = [
   ['firms', 'id'], ['services', 'id'], ['campaign_folders', 'id'], ['leads', 'id'], ['lead_services', 'lead_id,service_id'], ['lead_activities', 'id'],
   ['engagement_packets', 'id'], ['tasks', 'id'], ['firm_events', 'id'], ['documents', 'id'], ['campaigns', 'id'], ['message_templates', 'id'],
-  ['integrations', 'firm_id,provider'], ['bots', 'id'],
+  ['integrations', 'firm_id,provider'], ['bots', 'id'], ['firm_automations', 'firm_id'],
 ]
 type Rows = Record<string, Map<string, string>>
 
@@ -226,7 +237,14 @@ function rowsOf(t: Tables): Rows {
     active: !!c.active, draft: !!c.draft, steps: c.steps ?? 1,
   })
   for (const x of t.templates) out.message_templates.push({ id: x.id, firm_id: fid, name: x.name, channel: x.channel, subject: x.subject ?? null, body: x.body, tags: x.tags ?? [] })
-  for (const i of t.integrations) out.integrations.push({ firm_id: fid, provider: i.id, enabled: i.on })
+  // Calendly, Fireflies and Stripe connect through the connect function, never from here.
+  for (const i of t.integrations) if (!SERVER_CONNECTED.includes(i.id)) out.integrations.push({ firm_id: fid, provider: i.id, enabled: i.on })
+  const a = t.firm.automation
+  if (a) out.firm_automations.push({
+    firm_id: fid, enabled: a.enabled, bot_id: a.botId ?? null, consult_events: a.consultEvents, documents: a.documents.filter(isUuid), review_first: a.reviewFirst,
+    payment_enabled: a.payment, payment_amount: a.paymentAmount, currency: a.currency, onboarding_enabled: a.onboarding, onboarding_link: a.onboardingLink,
+    onboarding_subject: a.onboardingSubject, onboarding_body: a.onboardingBody,
+  })
   for (const b of t.bots) out.bots.push({
     id: b.id, firm_id: fid, name: b.name, description: b.description, instructions: b.instructions, model: b.model, tools: b.tools, actions: b.actions, external: b.external, active: b.active,
     ...(b.schedule ? {
@@ -248,8 +266,8 @@ async function push(prev: Rows, cur: Rows) {
       if (error) throw error
       continue
     }
-    if (table === 'integrations' && !remote.members.some(m => m.id === remote.userId && m.role === 'admin')) {
-      toast('Only admins can change integrations'); continue
+    if ((table === 'integrations' || table === 'firm_automations') && !remote.members.some(m => m.id === remote.userId && m.role === 'admin')) {
+      toast(table === 'integrations' ? 'Only admins can change integrations' : 'Only admins can change the automation'); continue
     }
     for (let i = 0; i < changed.length; i += 500) {
       const { error } = await sb().from(table).upsert(changed.slice(i, i + 500), { onConflict: key })
@@ -545,4 +563,27 @@ export function stop() {
   remote.firmId = ''; remote.userId = ''; remote.members = []
   store.replace(emptyTables())
   setState('idle')
+}
+
+/* ---------- meeting automation: Calendly, Fireflies, Stripe ---------- */
+
+export interface ConnectStatus {
+  calendly: { connected: boolean; email?: string; event_types?: string[] }
+  fireflies: { connected: boolean; email?: string; webhook_url?: string; secret?: string }
+  stripe: { connected: boolean; name?: string; charges_enabled?: boolean }
+  stripe_available: boolean
+}
+export const connectStatus = () => invoke<ConnectStatus>('connect', { action: 'status' })
+export async function connectCalendly(token: string) { const r = await invoke<{ email: string }>('connect', { action: 'calendly', token }); await reload(); return r }
+export async function connectFireflies(apiKey: string) { const r = await invoke<{ email: string; webhook_url: string; secret: string }>('connect', { action: 'fireflies', api_key: apiKey }); await reload(); return r }
+/** Sends the browser to Stripe; Stripe comes back to Integrations with ?stripe=. */
+export async function connectStripe() { const { url } = await invoke<{ url: string }>('connect', { action: 'stripe' }); window.location.href = url }
+export async function disconnectProvider(provider: string) { await invoke('connect', { action: 'disconnect', provider }); await reload() }
+/** Emails the client the payment link for documents they signed online. */
+export async function requestPaymentOnline(leadId: string) {
+  await flush()
+  const p = store.get().leads.find(l => l.id === leadId)?.doc
+  if (!p?.id) throw new Error('No signed documents on this ticket')
+  await invoke('sign', { action: 'request_payment', packet_id: p.id })
+  await reload()
 }

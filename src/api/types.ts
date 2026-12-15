@@ -1,7 +1,7 @@
 // Shared data contracts. The real backend should return these shapes.
 
-export type StageId = 'new' | 'contacted' | 'consult' | 'contract' | 'signed' | 'payment' | 'delivered' | 'lost'
-export type SourceId = 'web' | 'email' | 'text' | 'manual' | 'referral' | 'ads'
+export type StageId = 'new' | 'contacted' | 'consult' | 'contract' | 'signed' | 'payment' | 'onboarding' | 'delivered' | 'lost'
+export type SourceId = 'web' | 'email' | 'text' | 'manual' | 'referral' | 'ads' | 'calendly'
 export type ActivityType = 'enquiry' | 'auto' | 'text' | 'email' | 'call' | 'meeting' | 'doc' | 'signed' | 'stage' | 'reminder' | 'lost'
 
 export interface Activity {
@@ -23,7 +23,8 @@ export interface SentItem { templateId: string; name: string; values: Record<str
 export interface EngagementDoc {
   /** Set once saved to the server. */
   id?: string
-  status: 'sent' | 'signed'
+  /** 'draft': prepared from a call by the automation, waiting for someone to check and send it. */
+  status: 'draft' | 'sent' | 'signed'
   sent: number
   signed?: number
   by?: string
@@ -34,6 +35,10 @@ export interface EngagementDoc {
   sentTo?: string
   /** Live: the signed PDF in storage, once signed through the signing page. */
   signedFile?: string
+  /** Live: prepared by the automation from a consultation call. */
+  auto?: boolean
+  /** Live: the payment asked for after signing. */
+  payment?: { status: 'requested' | 'paid'; amount: number; currency: string; requested?: number; paid?: number }
 }
 
 /** Where a document input gets its value. 'manual' is typed in when the document is sent. */
@@ -113,6 +118,27 @@ export interface Firm {
   domainCheckedAt?: number
   /** The design wrapped around every email the firm sends (Settings → Email design). */
   brand?: FirmBrand
+  /** From consultation to onboarding by itself (Settings → Automation). */
+  automation?: Automation
+}
+
+/** The firm's meeting-to-onboarding automation. */
+export interface Automation {
+  enabled: boolean
+  /** The agent that set it up and reads the calls. */
+  botId?: string | null
+  /** Calendly event type names that are consultations; empty: every booking. */
+  consultEvents: string[]
+  /** Document library ids sent after the call. */
+  documents: string[]
+  reviewFirst: boolean
+  payment: boolean
+  paymentAmount: 'services' | 'retainer'
+  currency: string
+  onboarding: boolean
+  onboardingLink: string
+  onboardingSubject: string
+  onboardingBody: string
 }
 
 export interface DnsRecord {

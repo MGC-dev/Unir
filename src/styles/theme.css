@@ -1427,6 +1427,7 @@ body { overflow-x: clip; }
 .signp__check input { margin-top: 3px; width: 18px; height: 18px; flex: none; accent-color: var(--brand); }
 .signp__btn { justify-self: start; display: inline-flex; align-items: center; height: 44px; padding: 0 24px; border: 0; border-radius: 8px; background: var(--brand); color: #fff; font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
 .signp__btn:disabled { opacity: .6; cursor: default; }
+.signp__btn--quiet { background: transparent; color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand); }
 .signp__error { margin: 0; font-size: 14px; color: #b42318; }
 .signp__done { display: grid; gap: 10px; justify-items: start; }
 .signp__tick { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #e7f6ec; color: #1a7f37; font-size: 22px; font-weight: 700; }
@@ -1437,4 +1438,35 @@ body { overflow-x: clip; }
   .signp__pdf { height: 60vh; }
   .signp__details div { grid-template-columns: 1fr; gap: 2px; }
   .signp__btn { justify-self: stretch; justify-content: center; }
+}
+
+/* ---------- Integrations: connecting Calendly, Fireflies and Stripe ---------- */
+.portal .connect__form { display: grid; gap: var(--s3); width: 100%; }
+.portal .connect__webhook { display: grid; gap: var(--s3); width: 100%; padding: var(--s3); border-radius: 12px; background: var(--fill, rgba(15, 35, 71, 0.05)); }
+.portal .connect__copyrow { display: flex; gap: var(--s2); align-items: center; }
+.portal .connect__copyrow input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+/* ---------- Settings → Automation ---------- */
+.portal .automation { display: grid; gap: var(--s4); padding: var(--s5, 20px); }
+.portal .automation__head { display: flex; gap: var(--s3); align-items: flex-start; justify-content: space-between; }
+.portal .automation__head p { margin: 4px 0 0; }
+.portal .automation__steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.portal .automation__steps li { display: grid; gap: 4px; align-content: start; justify-items: start; padding: var(--s3); border: 1px solid var(--separator); border-radius: 12px; counter-increment: step; }
+.portal .automation__steps li b::before { content: counter(step) ". "; color: var(--secondary, #6b7280); }
+.portal .automation__steps li span { font-size: 13px; line-height: 18px; color: var(--secondary, #6b7280); }
+.portal .automation__note { margin: 0; font-size: 14px; }
+.portal .automation__form { display: grid; gap: var(--s4); margin: 0; padding: 0; border: 0; min-width: 0; }
+.portal .automation__rows { overflow: hidden; border: 1px solid var(--separator); border-radius: 12px; background: #fff; }
+.portal .automation__rows > * + * { border-top: 1px solid var(--separator); }
+.portal .automation__field { display: grid; gap: var(--s2); }
+.portal .automation__label { font-size: 13px; font-weight: 600; }
+.portal .automation__chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.portal .automation__chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1.5px solid var(--separator); border-radius: 999px; font-size: 14px; cursor: pointer; }
+.portal .automation__chip.is-on { border-color: var(--tint); background: rgba(15, 35, 71, 0.06); }
+.portal .automation__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.portal .automation__grid--one { grid-template-columns: minmax(0, 1fr); }
+.portal .automation__grid select, .portal .automation__grid textarea { width: 100%; }
+.portal .automation__actions { display: flex; gap: var(--s2); justify-content: flex-end; }
+@media (max-width: 760px) {
+  .portal .automation__steps, .portal .automation__grid { grid-template-columns: minmax(0, 1fr); }
 }

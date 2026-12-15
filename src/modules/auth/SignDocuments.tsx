@@ -11,6 +11,7 @@ interface Packet {
   documents: { name: string; details: { label: string; value: string }[] }[]
   status: 'waiting' | 'signed'
   signed: { by: string; at: string } | null
+  payment: { status: 'requested' | 'paid'; amount: number; currency: string; label: string; paid_at: string | null } | null
 }
 type State = { kind: 'loading' } | { kind: 'ready'; p: Packet } | { kind: 'error'; text: string }
 
@@ -38,6 +39,17 @@ export default function SignDocuments() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<number | null>(0)
+  const [paying, setPaying] = useState(false)
+  const [payError, setPayError] = useState('')
+  const query = new URLSearchParams(window.location.search)
+  const backFromStripe = query.has('paid')
+
+  /** Off to Stripe's secure page, made fresh for this click. */
+  const pay = async () => {
+    setPaying(true); setPayError('')
+    try { const { url } = await call<{ url: string }>({ action: 'pay', token }); window.location.href = url }
+    catch (e) { setPayError(e instanceof Error ? e.message : 'Payment isn’t available right now.'); setPaying(false) }
+  }
 
   const loadPdf = () => {
     setPdfError('')
@@ -49,7 +61,11 @@ export default function SignDocuments() {
   useEffect(() => {
     document.title = 'Review and sign'
     call<Packet>({ action: 'view', token })
-      .then(p => { setState({ kind: 'ready', p }); setName(p.client.name); document.title = `${p.status === 'signed' ? 'Signed' : 'Review and sign'} · ${p.firm.name}`; loadPdf() })
+      .then(p => {
+        setState({ kind: 'ready', p }); setName(p.client.name); document.title = `${p.payment?.status === 'requested' ? 'Payment' : p.status === 'signed' ? 'Signed' : 'Review and sign'} · ${p.firm.name}`; loadPdf()
+        // The "Pay" button in the email: go straight to Stripe.
+        if (query.get('pay') === '1' && p.payment?.status === 'requested') void pay()
+      })
       .catch(e => setState({ kind: 'error', text: e.message }))
   }, [token]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -94,7 +110,25 @@ export default function SignDocuments() {
             : <span className="signp__firm">{p.firm.name}</span>}
         </header>
 
-        {signed ? (
+        {p.payment && (p.payment.status === 'paid' || backFromStripe) ? (
+          <section className="signp__done" aria-live="polite">
+            <span className="signp__tick" aria-hidden="true">✓</span>
+            <h1 className="signp__title">{p.payment.status === 'paid' ? `Paid. Thank you, ${first(p.client.name)}.` : 'Thank you. We’re confirming your payment.'}</h1>
+            <p className="signp__muted">
+              {p.payment.status === 'paid'
+                ? `${p.payment.label} received${p.payment.paid_at ? ` on ${dateTime(p.payment.paid_at)}` : ''}. Stripe has emailed your receipt, and ${p.firm.name} will be in touch about onboarding.`
+                : `Stripe will email your receipt. ${p.firm.name} will be in touch about onboarding.`}
+            </p>
+            {pdf && <a className="signp__btn signp__btn--quiet" href={pdf} download="Signed documents.pdf">Download signed copy</a>}
+          </section>
+        ) : p.payment?.status === 'requested' ? (
+          <section className="signp__done" aria-live="polite">
+            <h1 className="signp__title">Payment: {p.payment.label}</h1>
+            <p className="signp__muted">Thank you for signing, {first(p.client.name)}. The next step is your payment to {p.firm.name}. You’ll pay on Stripe’s secure page, by card.</p>
+            {payError && <p className="signp__error" role="alert">{payError}</p>}
+            <button className="signp__btn" type="button" onClick={pay} disabled={paying}>{paying ? 'Opening secure payment…' : `Pay ${p.payment.label}`}</button>
+          </section>
+        ) : signed ? (
           <section className="signp__done" aria-live="polite">
             <span className="signp__tick" aria-hidden="true">✓</span>
             <h1 className="signp__title">Signed. Thank you, {first(p.client.name)}.</h1>

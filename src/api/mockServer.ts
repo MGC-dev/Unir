@@ -81,7 +81,7 @@ export const uid = (p = '') => (live ? crypto.randomUUID() : p + Math.random().t
 export const first = (n: string) => n.split(' ')[0]
 const slug = (n: string) => n.toLowerCase().replace(/[^a-z]+/g, '.')
 const STAGE = Object.fromEntries(config.stages.map((s, i) => [s.id, { ...s, i }])) as Record<string, { id: StageId; label: string; next: string; i: number }>
-export const isWon = (l: Lead) => l.stage === 'signed' || l.stage === 'payment' || l.stage === 'delivered'
+export const isWon = (l: Lead) => ['signed', 'payment', 'onboarding', 'delivered'].includes(l.stage)
 // In live mode nothing is simulated: texts have no provider yet, and emails go through the server functions.
 export const canText = () => !live && t.firm.textStatus === 'registered'
 export const canEmail = () => !live && t.firm.domainStatus === 'verified'
@@ -96,6 +96,7 @@ const STEP: Partial<Record<StageId, { due: (now: number) => number; type: Task['
   consult: { due: n => n + 2 * DAY, type: 'task' },
   contract: { due: n => n + 2 * DAY, type: 'follow_up' },
   payment: { due: n => n + 3 * DAY, type: 'follow_up' },
+  onboarding: { due: n => n + 5 * DAY, type: 'meeting' },
 }
 function rebookNextStep(l: Lead) {
   const now = Date.now()
@@ -149,9 +150,9 @@ export function createLead(channel: SourceId, data?: NewLeadInput): Lead {
     source: channel, stage: 'new', owner: config.owners[t.leads.length % Math.max(1, config.owners.length)] ?? '', created: Date.now(), activities: [], doc: null, lostReason: null,
     notes: (data && 'note' in data ? data.note : undefined)?.trim() || undefined,
   }
-  const how = { web: 'Submitted the enquiry form on your website.', email: `Emailed intake@${t.firm.domain}.`, text: `Texted ${t.firm.number}.`, manual: 'Logged by staff with Quick Intake.', referral: 'Referred by a client.', ads: 'Came from a Google Ads lead form.' }[channel]
+  const how = { web: 'Submitted the enquiry form on your website.', email: `Emailed intake@${t.firm.domain}.`, text: `Texted ${t.firm.number}.`, manual: 'Logged by staff with Quick Intake.', referral: 'Referred by a client.', ads: 'Came from a Google Ads lead form.', calendly: 'Booked a consultation in Calendly.' }[channel]
   const note = data && 'note' in data ? data.note : undefined
-  const canned = { web: `I need help with my ${p.matter.toLowerCase()}. Can someone call me?`, email: `Hello, I am looking for advice about a ${p.matter.toLowerCase()}.`, text: `Hi, do you handle ${p.practice.toLowerCase()}? I need to talk to someone.`, manual: '', referral: '', ads: '' }[channel]
+  const canned = { web: `I need help with my ${p.matter.toLowerCase()}. Can someone call me?`, email: `Hello, I am looking for advice about a ${p.matter.toLowerCase()}.`, text: `Hi, do you handle ${p.practice.toLowerCase()}? I need to talk to someone.`, manual: '', referral: '', ads: '', calendly: '' }[channel]
   const quote = note?.trim() || canned
   log(l, { type: 'enquiry', title: 'Enquiry received', text: how, quote: quote || undefined })
   log(l, { type: 'auto', cls: 'auto', title: `Lead created and assigned to ${l.owner}`, text: 'Next step booked: call within the hour.' })
@@ -176,7 +177,7 @@ export function setStage(l: Lead, stage: StageId, quiet = false) {
     log(l, { type: 'stage', cls: 'auto', title: 'Payment requested', text: mine.length ? `${due > 0 ? usd(due) : 'No upfront payment'} for ${mine.map(s => s.name).join(', ')}.` : 'Payment requested.' })
   }
   fire(stageTrigger(stage), l)
-  if (stage === 'contract' && (!l.doc || l.doc.status !== 'sent')) sendContract(l, true)
+  if (stage === 'contract' && (!l.doc || l.doc.status === 'signed')) sendContract(l, true)
   rebookNextStep(l)
   if (!quiet) toast(`${l.name} moved to ${stage === 'lost' ? 'Lost' : STAGE[stage].label}`, from === 'lost' ? 'Lead reopened' : stage === 'delivered' ? 'Now a contact, moved from Leads to Contacts' : from === 'delivered' ? 'Back in Leads' : 'Next step added to Tasks')
 }
@@ -264,9 +265,9 @@ export function sendText(l: Lead, body: string) {
 
 /* ---------- campaigns ---------- */
 export const audience = (key: AudienceKey, leads = t.leads): Lead[] => leads.filter({
-  open: (l: Lead) => !['signed', 'payment', 'delivered', 'lost'].includes(l.stage),
+  open: (l: Lead) => !['signed', 'payment', 'onboarding', 'delivered', 'lost'].includes(l.stage),
   consult: (l: Lead) => l.stage === 'contacted' || l.stage === 'consult',
-  clients: (l: Lead) => l.stage === 'signed' || l.stage === 'payment' || l.stage === 'delivered',
+  clients: (l: Lead) => ['signed', 'payment', 'onboarding', 'delivered'].includes(l.stage),
   lost: (l: Lead) => l.stage === 'lost',
   all: () => true,
 }[key])
@@ -366,7 +367,7 @@ const TOOL_OF: [RegExp, BotTool][] = [
 const TOOL_LABEL: Record<BotTool, string> = { leads: 'Leads and contacts', tasks: 'Tasks', documents: 'Documents', campaigns: 'Campaigns', messages: 'Messages', services: 'Services' }
 const bold = (s: string | number) => `**${s}**`
 const STAGE_WORDS: [RegExp, StageId][] = [
-  [/lost/i, 'lost'], [/services? provided|delivered|complete/i, 'delivered'], [/payment/i, 'payment'], [/signed/i, 'signed'],
+  [/lost/i, 'lost'], [/services? provided|delivered|complete/i, 'delivered'], [/onboarding/i, 'onboarding'], [/payment/i, 'payment'], [/signed/i, 'signed'],
   [/contract/i, 'contract'], [/consult/i, 'consult'], [/contacted/i, 'contacted'], [/new/i, 'new'],
 ]
 const leadIn = (s: string) => t.leads.find(l => s.toLowerCase().includes(l.name.toLowerCase())) ?? t.leads.find(l => s.toLowerCase().includes(first(l.name).toLowerCase()))

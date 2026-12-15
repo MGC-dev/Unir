@@ -13,7 +13,7 @@ const MODELS: Record<string, string> = {
   advanced: Deno.env.get('MODEL_ADVANCED') || 'claude-opus-5-5',
 }
 const ALL_TOOLS = ['leads', 'tasks', 'documents', 'campaigns', 'messages', 'services']
-const STAGES = ['new', 'contacted', 'consult', 'contract', 'signed', 'payment', 'delivered', 'lost']
+const STAGES = ['new', 'contacted', 'consult', 'contract', 'signed', 'payment', 'onboarding', 'delivered', 'lost']
 const TOOL_STEP: Record<string, string> = { leads: 'Read leads', tasks: 'Read tasks', documents: 'Read documents', campaigns: 'Read campaigns', messages: 'Read messages', services: 'Read services' }
 
 /** What the assistant can propose. Nothing happens until a person approves it in the chat. */
@@ -52,6 +52,46 @@ const SCHEDULE_TOOL = {
     pdf: { type: 'boolean', description: 'Attach the report to the email as a PDF' },
   } },
 }
+/** Agents set up the firm's meeting-to-onboarding automation from chat. */
+const AUTOMATION_TOOL = {
+  name: 'set_automation',
+  description: 'Set up or change the firm’s automatic flow after consultations: when a Calendly-booked consultation call ends and Fireflies has the transcript, you read it, fill in the contract documents and send them for signature (or leave them for review); once signed the client gets a Stripe payment link; once paid the ticket moves to Onboarding and the client gets an onboarding email with the firm’s Calendly link. Only include what the person asked to set or change.',
+  input_schema: { type: 'object', properties: {
+    enabled: { type: 'boolean', description: 'Switch the whole flow on or off' },
+    documents: { type: 'array', items: { type: 'string' }, description: 'Names of documents from the document library to send after the call' },
+    review_first: { type: 'boolean', description: 'true: the contract waits on the ticket for a person to check and send. false: send it to the client straight away' },
+    consult_events: { type: 'array', items: { type: 'string' }, description: 'Calendly event type names that count as consultations. Empty list: every booking' },
+    payment: { type: 'boolean', description: 'Email a Stripe payment link once the client signs' },
+    payment_amount: { type: 'string', enum: ['services', 'retainer'], description: 'Charge the services’ fees, or their retainers' },
+    currency: { type: 'string', description: 'Three-letter currency code, e.g. usd, zar, gbp' },
+    onboarding: { type: 'boolean', description: 'Email the onboarding booking link once paid' },
+    onboarding_link: { type: 'string', description: 'The firm’s Calendly link for the onboarding call (https://…)' },
+    onboarding_subject: { type: 'string', description: 'Subject of the onboarding email. May use {first}, {matter}, {firm}' },
+    onboarding_message: { type: 'string', description: 'Body of the onboarding email (the booking button is added below it). May use {first}, {matter}, {firm}' },
+  } },
+}
+const PROVIDER_NAMES: Record<string, string> = { calendly: 'Calendly', fireflies: 'Fireflies', stripe: 'Stripe' }
+
+/** How the automation and its connections stand, for the agent to explain and set up. */
+async function automationState(db: SupabaseClient, firmId: string) {
+  const [{ data: auto }, { data: integ }, { data: docs }] = await Promise.all([
+    db.from('firm_automations').select('*').eq('firm_id', firmId).maybeSingle(),
+    db.from('integrations').select('provider, enabled, settings').eq('firm_id', firmId).in('provider', ['calendly', 'fireflies', 'stripe']),
+    db.from('documents').select('id, name, active').eq('firm_id', firmId),
+  ])
+  const on = (p: string) => integ?.find(i => i.provider === p && i.enabled)
+  const chosen = (auto?.documents ?? []).map((id: string) => docs?.find(d => d.id === id)?.name).filter(Boolean)
+  const missing = ['calendly', 'fireflies', ...(auto?.payment_enabled !== false ? ['stripe'] : [])].filter(p => !on(p)).map(p => PROVIDER_NAMES[p])
+  const text = [
+    `Meeting-to-onboarding automation: ${auto?.enabled ? 'ON' : 'off'}.`,
+    `Connected: ${['calendly', 'fireflies', 'stripe'].map(p => `${PROVIDER_NAMES[p]} ${on(p) ? 'yes' : 'no'}`).join(', ')}.${missing.length ? ` Still to connect (an admin does it in Integrations; never ask for keys or tokens in chat): ${missing.join(', ')}.` : ''}`,
+    `Calendly event types: ${(on('calendly')?.settings?.event_types ?? []).join(', ') || 'unknown'}. Counted as consultations: ${auto?.consult_events?.length ? auto.consult_events.join(', ') : 'every booking'}.`,
+    `Documents sent after the call: ${chosen.length ? chosen.join(', ') : 'none chosen'}. Library: ${(docs ?? []).map(d => `${d.name}${d.active ? '' : ' (inactive, needs a file)'}`).join(', ') || 'empty'}.`,
+    `Review before sending: ${auto ? (auto.review_first ? 'yes' : 'no, sent straight away') : 'yes'}. Payment link after signing: ${auto?.payment_enabled === false ? 'off' : `on, ${auto?.payment_amount ?? 'services'} fees in ${(auto?.currency ?? 'usd').toUpperCase()}`}. Onboarding email: ${auto?.onboarding_enabled === false ? 'off' : `on, link ${auto?.onboarding_link || 'NOT SET'}`}.`,
+  ].join('\n')
+  return { auto, docs: docs ?? [], text, missing }
+}
+
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const daysText = (d: number[]) => { const s = [...d].sort().join(); return s === '0,1,2,3,4,5,6' ? 'every day' : s === '1,2,3,4,5' ? 'every weekday' : s === '0,6' ? 'every weekend' : 'every ' + d.map(i => DAY[i]).join(', ') }
 /** How the agent's schedule reads to it and to the person. */
@@ -112,6 +152,7 @@ handle(async req => {
     bot && !bot.instructions?.trim() ? 'You have no instructions yet. Unless the person is already telling you your job, briefly ask what they want you to do. When they tell you, call update_instructions.' : '',
     bot ? 'If the person tells you how to work from now on, call update_instructions so you remember it.' : '',
     bot ? `You can run on your own on a schedule (now: ${scheduleText(bot)}). At that time you follow your instructions with the firm data, and your answer is emailed to the people chosen, as text and optionally as a PDF attachment. When asked to send or report something regularly, save the job with update_instructions and set the time with set_schedule. You cannot send anything else on your own.` : '',
+    bot ? `You can also set up the firm's automatic flow after consultations with set_automation (admins only; ${me.role === 'admin' ? 'this person is an admin' : 'this person is NOT an admin, so tell them an admin must do it'}). The flow: a client books a consultation in Calendly → the ticket is created → when the call ends Fireflies sends the transcript → you read it with the booking, fill in the contract documents and send them for signature (or leave them for review) → once signed, the client gets a Stripe payment link → once paid, the ticket moves to Onboarding and the client gets the onboarding email with the firm's Calendly link. Ask for anything you need (which documents, review first or not, the onboarding Calendly link, currency), then save it. Afterwards say plainly what is still missing.\n${(await automationState(me.db, me.firmId)).text}` : '',
     'Answer only from the firm data below; say so when it does not contain the answer. Never give legal advice. Keep answers short.',
     actions.length ? 'To change something, call one of your tools. The change is shown to the person and only happens if they approve it, so propose at most one change per reply and say what you proposed.' : 'You can read but not change anything. If asked to change something, say that Chat is read-only and the person can do it from the page itself or ask an agent.',
     `# Firm data\n${await snapshot(me.db, me.firmId, tools)}`,
@@ -123,7 +164,7 @@ handle(async req => {
     body: JSON.stringify({
       model, max_tokens: 1024, system,
       messages: [...past, { role: 'user', content: text }],
-      tools: [...actions.filter(a => ACTION_TOOLS[a]).map(a => ({ name: a, ...ACTION_TOOLS[a] })), ...(bot ? [LEARN_TOOL, SCHEDULE_TOOL] : [])],
+      tools: [...actions.filter(a => ACTION_TOOLS[a]).map(a => ({ name: a, ...ACTION_TOOLS[a] })), ...(bot ? [LEARN_TOOL, SCHEDULE_TOOL, AUTOMATION_TOOL] : [])],
     }),
   })
   const out = await res.json()
@@ -169,6 +210,60 @@ handle(async req => {
     }
   }
 
+  // The agent was asked to set up the automation: save it now (admins only; it's the person's own instruction).
+  const setup = bot ? blocks.find(x => x.type === 'tool_use' && x.name === 'set_automation') : undefined
+  let automated = false
+  if (setup) {
+    if (me.role !== 'admin') {
+      answer = `${answer ? answer + '\n\n' : ''}Only an admin can set up the automation. Ask an admin in your firm to tell me what they want.`
+    } else {
+      const i = setup.input ?? {}
+      const st = await automationState(me.db, me.firmId)
+      const patch: Record<string, unknown> = { firm_id: me.firmId, bot_id: bot.id, updated_by: me.user.id }
+      const unknown: string[] = []
+      if (typeof i.enabled === 'boolean') patch.enabled = i.enabled
+      if (Array.isArray(i.documents)) {
+        const ids: string[] = []
+        for (const n of i.documents as string[]) {
+          const d = st.docs.find(x => x.name.toLowerCase() === String(n).toLowerCase().trim()) ?? st.docs.find(x => x.name.toLowerCase().includes(String(n).toLowerCase().trim()))
+          if (d) ids.push(d.id); else unknown.push(String(n))
+        }
+        patch.documents = [...new Set(ids)]
+      }
+      if (typeof i.review_first === 'boolean') patch.review_first = i.review_first
+      if (Array.isArray(i.consult_events)) patch.consult_events = (i.consult_events as string[]).map(String).map(x => x.trim()).filter(Boolean)
+      if (typeof i.payment === 'boolean') patch.payment_enabled = i.payment
+      if (i.payment_amount === 'services' || i.payment_amount === 'retainer') patch.payment_amount = i.payment_amount
+      if (typeof i.currency === 'string' && /^[a-z]{3}$/i.test(i.currency.trim())) patch.currency = i.currency.trim().toLowerCase()
+      if (typeof i.onboarding === 'boolean') patch.onboarding_enabled = i.onboarding
+      if (typeof i.onboarding_link === 'string') {
+        const link = i.onboarding_link.trim()
+        if (link && !/^https:\/\/\S+$/.test(link)) unknown.push(`the link ${link} (it must start with https://)`)
+        else patch.onboarding_link = link
+      }
+      if (typeof i.onboarding_subject === 'string' && i.onboarding_subject.trim()) patch.onboarding_subject = i.onboarding_subject.trim().slice(0, 200)
+      if (typeof i.onboarding_message === 'string' && i.onboarding_message.trim()) patch.onboarding_body = i.onboarding_message.trim().slice(0, 4000)
+      const { error } = await me.db.from('firm_automations').upsert(patch, { onConflict: 'firm_id' })
+      if (error) answer = `${answer ? answer + '\n\n' : ''}I couldn’t save that: ${error.message}.`
+      else {
+        automated = true
+        const now = await automationState(me.db, me.firmId)
+        const gaps = [
+          ...now.missing.map(p => `connect ${p} in Integrations`),
+          ...(now.auto?.documents?.length ? [] : ['choose the contract documents']),
+          ...(now.auto?.onboarding_enabled !== false && !now.auto?.onboarding_link ? ['give me the onboarding Calendly link'] : []),
+        ]
+        const note = [
+          `Saved. The automation is ${now.auto?.enabled ? 'on' : 'off'}${now.auto?.enabled ? `, and I’ll handle it${now.auto?.review_first ? ', leaving each contract for review before it goes out' : ', sending contracts straight after the call'}` : ''}.`,
+          unknown.length ? `I couldn’t match: ${unknown.join(', ')}.` : '',
+          gaps.length ? `Still to do: ${gaps.join('; ')}.` : 'Everything it needs is in place.',
+          'You can also see and change it in Settings → Automation.',
+        ].filter(Boolean).join(' ')
+        answer = answer ? `${answer}\n\n${note}` : note
+      }
+    }
+  }
+
   const action = call ? {
     kind: call.name, status: 'proposed',
     params: Object.fromEntries(Object.entries(call.input ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v : String(v)])),
@@ -184,7 +279,7 @@ handle(async req => {
   await db.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conv!.id)
   if (bot) await db.rpc('bump_bot_runs', { p_bot: bot.id })
   await audit({ firmId: me.firmId, actorType: bot ? 'agent' : 'user', actorId: me.user.id, botId: bot?.id, action: 'chat.message', table: 'chat_messages', recordId: reply?.id,
-    meta: { conversation_id: conv!.id, model: out.model ?? model, input_tokens: out.usage?.input_tokens, output_tokens: out.usage?.output_tokens, proposed: action?.kind ?? null, instructions_updated: learned, schedule_updated: scheduled } })
+    meta: { conversation_id: conv!.id, model: out.model ?? model, input_tokens: out.usage?.input_tokens, output_tokens: out.usage?.output_tokens, proposed: action?.kind ?? null, instructions_updated: learned, schedule_updated: scheduled, automation_updated: automated } })
 
-  return json({ conversation_id: conv!.id, message: reply, instructions_updated: learned || scheduled })
+  return json({ conversation_id: conv!.id, message: reply, instructions_updated: learned || scheduled || automated })
 })

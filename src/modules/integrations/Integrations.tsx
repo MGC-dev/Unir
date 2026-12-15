@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { integrationsApi, useQuery } from '../../api'
+import { automationApi, firmApi, integrationsApi, live, useQuery } from '../../api'
 import type { Integration } from '../../api/types'
 import { type Col, DataTable, SortMenu, sortRows, useTableView } from '../../shared/DataTable'
 import { HeaderActions } from '../../shared/HeaderActions'
@@ -8,6 +8,7 @@ import { ExpandingSearch, FilterMenu } from '../../shared/HeaderTools'
 import { Icon } from '../../shared/Icon'
 import { Empty, Sheet, Tag } from '../../shared/ui'
 import { toast } from '../../shared/toast'
+import { ConnectPanel, SETUP } from './ConnectPanel'
 
 import googleAdsLogo from '../landing/logos/google-ads.svg'
 import googleCalendarLogo from '../landing/logos/google-calendar.svg'
@@ -26,7 +27,7 @@ const Badge = ({ x, className = 'ltable__avatar' }: { x: Integration; className?
   : <span className={className + ' ltable__avatar--doc'} aria-hidden="true"><Icon name={x.icon} /></span>
 
 /** What each integration does for the firm. Unknown ones fall under Other. */
-const KIND: Record<string, string> = { web: 'Lead source', ads: 'Lead source', calls: 'Lead source', gcal: 'Calendar', outlook: 'Calendar and email', gmail: 'Email' }
+const KIND: Record<string, string> = { web: 'Lead source', ads: 'Lead source', calls: 'Lead source', gcal: 'Calendar', outlook: 'Calendar and email', gmail: 'Email', calendly: 'Bookings', fireflies: 'Call notes', stripe: 'Payments' }
 const kindOf = (x: Integration) => KIND[x.id] ?? 'Other'
 const StatusTag = ({ x }: { x: Integration }) => (x.on ? <Tag tone="green" icon="check">Connected</Tag> : <Tag>Not connected</Tag>)
 /** The description, plus the connected account when there is one. */
@@ -42,6 +43,14 @@ export default function Integrations() {
   // Back from Google's consent screen: say how it went, then tidy the address.
   const [params, setParams] = useSearchParams()
   useEffect(() => {
+    if (params.has('stripe')) {
+      const st = params.get('stripe'), detail = params.get('detail') ?? undefined
+      if (st === 'connected') toast('Stripe connected', detail ? `${detail} can now take payments from clients` : undefined)
+      else if (st === 'cancelled') toast('Stripe not connected', 'The Stripe connection was cancelled')
+      else toast('Couldn’t connect Stripe', detail)
+      setParams({}, { replace: true })
+      return
+    }
     const kind = params.has('gcal') ? 'gcal' : params.has('gmail') ? 'gmail' : null
     if (!kind) return
     const g = params.get(kind), name = kind === 'gcal' ? 'Google Calendar' : 'Gmail'
@@ -51,6 +60,14 @@ export default function Integrations() {
     else toast(`Couldn’t connect ${name}`, detail)
     setParams({}, { replace: true })
   }, [params, setParams])
+
+  /** Connect or disconnect. Calendly, Fireflies and Stripe connect from their sheet (live). */
+  const act = (x: Integration) => {
+    if (!live || !SETUP.includes(x.id)) return integrationsApi.toggle(x.id)
+    if (!x.on) return setOpenId(x.id)
+    if (!confirm(`Disconnect ${x.name}? ${x.id === 'stripe' ? 'Clients won’t be sent payment links.' : 'The automation stops hearing about ' + (x.id === 'calendly' ? 'new bookings.' : 'finished calls.')}`)) return
+    return automationApi.disconnect(x.id, x.name).catch(e => toast(`Couldn’t disconnect ${x.name}`, e instanceof Error ? e.message : undefined))
+  }
 
   const cols = useMemo<Col<Integration>[]>(() => [
     { id: 'name', label: 'Integration', locked: true, sort: x => x.name.toLowerCase(), render: x => (
@@ -62,10 +79,10 @@ export default function Integrations() {
     { id: 'status', label: 'Status', defaultOn: true, sort: x => (x.on ? 0 : 1), render: x => <StatusTag x={x} /> },
     { id: 'action', label: 'Action', locked: true, sort: x => (x.on ? 0 : 1), render: x => (
       <button className={'btn btn--sm' + (x.on ? '' : ' btn--prominent')} type="button"
-        onClick={e => { e.stopPropagation(); integrationsApi.toggle(x.id) }} onKeyDown={e => e.stopPropagation()}>
+        onClick={e => { e.stopPropagation(); act(x) }} onKeyDown={e => e.stopPropagation()}>
         {x.on ? 'Disconnect' : 'Connect'}
       </button>) },
-  ], [])
+  ], []) // eslint-disable-line react-hooks/exhaustive-deps
   const view = useTableView<Integration>(STORE, cols, { key: 'name', dir: 'asc' })
 
   if (!list) return null
@@ -107,12 +124,15 @@ export default function Integrations() {
           foot={
             <div className="sheet__foot">
               <button className="btn" type="button" onClick={() => setOpenId(null)}>Close</button>
-              <button className={'btn' + (opened.on ? '' : ' btn--prominent')} type="button" onClick={() => integrationsApi.toggle(opened.id)}>{opened.on ? 'Disconnect' : 'Connect'}</button>
+              {(!live || !SETUP.includes(opened.id) || opened.on) && (
+                <button className={'btn' + (opened.on ? '' : ' btn--prominent')} type="button" onClick={() => act(opened)}>{opened.on ? 'Disconnect' : 'Connect'}</button>
+              )}
             </div>
           }>
           <div className="formgroup" style={{ padding: 'var(--s4)', display: 'grid', gap: 'var(--s3)', justifyItems: 'start' }}>
             <StatusTag x={opened} />
             <p className="secondary" style={{ margin: 0 }}>{descOf(opened)}</p>
+            {SETUP.includes(opened.id) && <ConnectPanel x={opened} canEdit={firmApi.canEdit()} />}
           </div>
         </Sheet>
       )}

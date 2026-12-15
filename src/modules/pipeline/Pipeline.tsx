@@ -47,10 +47,10 @@ export default function Pipeline() {
     setDrag(null); setOver(null)
     if (!l || l.stage === to) return
     if (to === 'lost') openModal({ type: 'lost', id: l.id })
-    else if (to === 'contract' && !l.doc) openModal((l.serviceIds ?? []).length ? { type: 'send-docs', id: l.id } : { type: 'pick-services', id: l.id, next: 'send-docs' }) // services, then documents; the card moves once they are sent
+    else if (to === 'contract' && (!l.doc || l.doc.status === 'draft')) openModal((l.serviceIds ?? []).length ? { type: 'send-docs', id: l.id } : { type: 'pick-services', id: l.id, next: 'send-docs' }) // services, then documents; the card moves once they are sent
     else if (to === 'payment' && l.doc?.status === 'signed') openModal({ type: 'request-payment', id: l.id }) // confirm the services and the total first
     else if ((to === 'signed' || to === 'payment') && l.doc?.status !== 'signed') {
-      if (!l.doc && live) openModal((l.serviceIds ?? []).length ? { type: 'send-docs', id: l.id } : { type: 'pick-services', id: l.id, next: 'send-docs' }) // the real documents, never a sample letter
+      if ((!l.doc || l.doc.status === 'draft') && live) openModal((l.serviceIds ?? []).length ? { type: 'send-docs', id: l.id } : { type: 'pick-services', id: l.id, next: 'send-docs' }) // the real documents, never a sample letter
       else if (!l.doc) await leadsApi.sendContract(l.id)
       else await leadsApi.sendForSignature(l.id)
     } else await leadsApi.setStage(l.id, to)

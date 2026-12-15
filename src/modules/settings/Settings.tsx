@@ -4,6 +4,7 @@ import { Tag } from '../../shared/ui'
 import { InfoTip } from '../../shared/InfoTip'
 import { EmailDesign } from './EmailDesign'
 import { DomainSetup } from './DomainSetup'
+import { AutomationSettings } from './AutomationSettings'
 
 export default function Settings() {
   const f = useQuery(() => firmApi.get())
@@ -31,6 +32,7 @@ export default function Settings() {
       </div>
       <DomainSetup key={f.domain} firm={f} />
       <EmailDesign firm={f} />
+      <AutomationSettings firm={f} />
     </>
   )
 }

@@ -4,7 +4,7 @@ import type { ActivityType, Task, Lead } from '../../api/types'
 export const SOURCES = config.sources
 export const STAGES = config.stages
 export const STAGE = Object.fromEntries(STAGES.map((s, i) => [s.id, { ...s, i }]))
-export const isWon = (l: Lead) => l.stage === 'signed' || l.stage === 'payment' || l.stage === 'delivered'
+export const isWon = (l: Lead) => ['signed', 'payment', 'onboarding', 'delivered'].includes(l.stage)
 /**
  * A lead becomes a contact once it has been provided a service and reaches this stage.
  * From then on it appears in Contacts and no longer in Leads (and the other way round if it is moved back).

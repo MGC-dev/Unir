@@ -30,6 +30,7 @@ export function StageTag({ lead }: { lead: Lead }) {
   if (lead.stage === 'signed' || lead.stage === 'delivered') return <Tag tone="green" icon="check">{STAGE_LABEL[lead.stage]}</Tag>
   if (lead.stage === 'contract') return <Tag tone="orange" icon="doc">Contract Sent</Tag>
   if (lead.stage === 'payment') return <Tag tone="orange">Payment Pending</Tag>
+  if (lead.stage === 'onboarding') return <Tag tone="green" icon="calendar">Onboarding</Tag>
   return <Tag tone="tint">{STAGE_LABEL[lead.stage]}</Tag>
 }
 
